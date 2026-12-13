@@ -83,6 +83,16 @@ fun VodScreen(
     LaunchedEffect(kind) { cats = null; category = null; items = null; cats = categories(kind).also { category = it.firstOrNull() } }
     LaunchedEffect(kind, category) { items = null; items = category?.let { page(kind, it, 0) } ?: emptyList() }
     val shown = items.orEmpty()
+    // À l'ouverture, le focus va sur la première affiche (et non sur les onglets).
+    val firstPoster = remember { FocusRequester() }
+    var focusedOnce by remember { mutableStateOf(false) }
+    LaunchedEffect(shown) {
+        if (!focusedOnce && shown.isNotEmpty()) {
+            kotlinx.coroutines.delay(100)
+            runCatching { firstPoster.requestFocus() }
+            focusedOnce = true
+        }
+    }
 
     // Retour : ferme la fiche ouverte, sinon revient à l'écran précédent.
     BackHandler { if (opened != null) opened = null else onBack() }
@@ -110,7 +120,11 @@ fun VodScreen(
                         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp).testTag("vod-grid"),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
-                    ) { items(shown, key = { it.rowId }) { v -> Poster(v) { opened = v } } }
+                    ) {
+                        items(shown, key = { it.rowId }) { v ->
+                            Poster(v, if (v == shown.first()) Modifier.focusRequester(firstPoster) else Modifier) { opened = v }
+                        }
+                    }
                 }
             }
         }
@@ -124,12 +138,16 @@ private fun Message(text: String) = Box(Modifier.fillMaxSize().padding(24.dp), c
 
 /** Affiche et titre d'un film ou d'une série. */
 @Composable
-private fun Poster(v: VodEntity, onClick: () -> Unit) = Column {
+private fun Poster(v: VodEntity, modifier: Modifier, onClick: () -> Unit) = Column {
     Surface(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f),
+        modifier = modifier.fillMaxWidth().aspectRatio(2f / 3f),
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(8.dp)),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
+        // Cadre ambre sur l'affiche choisie : on voit toujours où l'on est.
+        border = ClickableSurfaceDefaults.border(
+            focusedBorder = androidx.tv.material3.Border(androidx.compose.foundation.BorderStroke(3.dp, TitiColors.Accent), shape = RoundedCornerShape(8.dp)),
+        ),
         colors = ClickableSurfaceDefaults.colors(containerColor = TitiColors.Surface, focusedContainerColor = TitiColors.Surface),
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
