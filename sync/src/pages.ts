@@ -23,17 +23,20 @@ ${err}
 /** Un petit formulaire avec un seul bouton (les actions qui modifient passent toujours par POST). */
 const actionButton = (action: string, label: string) => `<form method="post" action="${esc(action)}"><button>${esc(label)}</button></form>`;
 
+/** Une ligne de la page des listes : nom, type et boutons d'action. */
+function listItem(l: { id: string; kind: ListKind; name: string }): string {
+  const buttons = [
+    actionButton(`/listes/${l.id}/monter`, "▲"),
+    actionButton(`/listes/${l.id}/descendre`, "▼"),
+    actionButton(`/listes/${l.id}/supprimer`, "Supprimer"),
+  ].join("");
+  const editLink = `<a href="/listes/${esc(l.id)}/modifier">Modifier</a>`;
+  return `<li><span class="nom">${esc(l.name)}</span> <span class="type">${esc(KIND_LABEL[l.kind])}</span>\n${editLink}\n${buttons}</li>`;
+}
+
 /** Page « Listes de cette télé » : nom et type de chaque liste, jamais ses identifiants. */
 export function listsPage(lists: { id: string; kind: ListKind; name: string }[]): Response {
-  const items = lists.length
-    ? `<ul>${lists
-        .map(
-          (l) => `<li><span class="nom">${esc(l.name)}</span> <span class="type">${esc(KIND_LABEL[l.kind])}</span>
-<a href="/listes/${esc(l.id)}/modifier">Modifier</a>
-${actionButton(`/listes/${l.id}/monter`, "▲")}${actionButton(`/listes/${l.id}/descendre`, "▼")}${actionButton(`/listes/${l.id}/supprimer`, "Supprimer")}</li>`,
-        )
-        .join("")}</ul>`
-    : `<p>Aucune liste pour cette télé. Ajoutez-en une.</p>`;
+  const items = lists.length ? `<ul>${lists.map(listItem).join("")}</ul>` : `<p>Aucune liste pour cette télé. Ajoutez-en une.</p>`;
   const body = `<h1>Listes de cette télé</h1>${items}
 <p><a href="/listes/ajouter">Ajouter une liste</a></p>
 <p>La télé reçoit les changements toute seule.</p>
