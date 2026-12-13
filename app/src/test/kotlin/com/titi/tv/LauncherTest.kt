@@ -11,9 +11,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
-/** TITI doit apparaître dans le lanceur d'Android TV, avec son nom et sa bannière, sur les anciennes comme les récentes versions. */
+/** TITI doit apparaître dans le lanceur d'Android TV, avec son nom et sa bannière, sur les anciennes comme les récentes versions
+ * (la plus ancienne que Robolectric sait simuler, et Android 15). */
 @RunWith(AndroidJUnit4::class)
-@Config(sdk = [23, 35])
+@Config(sdk = [Config.OLDEST_SDK, 35])
 class LauncherTest {
     private val context = ApplicationProvider.getApplicationContext<android.app.Application>()
 
