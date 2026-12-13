@@ -115,7 +115,15 @@ class MainActivity : ComponentActivity() {
         val guide: (Int, () -> Unit) -> ((Int) -> List<com.titi.feature.epg.EpgCell>) = { _, redraw ->
             com.titi.tv.app.ProgramsCache(graph.db, lifecycleScope, s.channels, redraw)::programsOf
         }
-        PlayerScreen(s.channels, zapper, lp, programsOf = guide) { channel -> lp.play(urls.urlOf(channel, s.playlists.getValue(channel.playlistId))) }
+        val programNow: suspend (ChannelEntity) -> com.titi.feature.epg.EpgCell? = { channel ->
+            withContext(Dispatchers.IO) {
+                val epgId = graph.db.epg().overrideFor(channel.playlistId, channel.name) ?: channel.tvgId
+                val now = System.currentTimeMillis()
+                epgId?.let { graph.db.epg().programs(channel.playlistId, it, now, now + 1).firstOrNull() }
+                    ?.let { com.titi.feature.epg.EpgCell(it.start, it.stop, it.title) }
+            }
+        }
+        PlayerScreen(s.channels, zapper, lp, programsOf = guide, programNow = programNow) { channel -> lp.play(urls.urlOf(channel, s.playlists.getValue(channel.playlistId))) }
     }
 
     /**

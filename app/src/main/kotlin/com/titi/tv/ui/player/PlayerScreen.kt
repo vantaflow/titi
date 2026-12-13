@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -65,6 +66,8 @@ fun PlayerScreen(
     zapper: Zapper,
     player: LivePlayer?,
     programsOf: ((Int, () -> Unit) -> ((Int) -> List<com.titi.feature.epg.EpgCell>))? = null,
+    /** Programme en cours d'une chaîne (lu dans le guide), ou null s'il n'y en a pas. */
+    programNow: suspend (ChannelEntity) -> com.titi.feature.epg.EpgCell? = { null },
     play: (ChannelEntity) -> Unit,
 ) {
     val currentId by zapper.current.collectAsState()
@@ -73,12 +76,14 @@ fun PlayerScreen(
     val current = channels.firstOrNull { it.rowId.toString() == currentId }
     var listOpen by remember { mutableStateOf(false) }
     var guideOpen by remember { mutableStateOf(false) }
+    var nowOnAir by remember { mutableStateOf<com.titi.feature.epg.EpgCell?>(null) }
     var infoVisible by remember { mutableStateOf(true) }
     val focus = remember { FocusRequester() }
 
     // Chaque changement de chaîne lance sa lecture et montre le panneau d'infos quelques secondes.
     LaunchedEffect(current?.rowId) {
         current?.let(play)
+        nowOnAir = current?.let { programNow(it) }
         infoVisible = true
         delay(INFO_PANEL_MS)
         infoVisible = false
@@ -101,7 +106,7 @@ fun PlayerScreen(
         if (player != null) AndroidView(factory = { ctx -> PlayerView(ctx).apply { useController = false; this.player = player.exo } }, modifier = Modifier.fillMaxSize())
         StatusOverlay(status)
         typed?.let { NumberEntry(it) }
-        if (infoVisible && !listOpen && current != null) InfoPanel(current, Modifier.align(Alignment.BottomCenter))
+        if (infoVisible && !listOpen && !guideOpen && current != null) InfoPanel(current, nowOnAir, Modifier.align(Alignment.BottomCenter))
         if (listOpen) ChannelList(channels, currentId, onPick = { zapper.select(it.rowId.toString()); listOpen = false }, onClose = { listOpen = false })
         if (guideOpen && programsOf != null) {
             Guide(
@@ -145,19 +150,36 @@ private fun Guide(
     )
 }
 
-/** Panneau du bas : numéro, nom et groupe de la chaîne. */
+/** Panneau du bas : numéro, nom et groupe de la chaîne ; programme en cours, horaires et avancement s'il est connu. */
 @Composable
-private fun InfoPanel(channel: ChannelEntity, modifier: Modifier) = Row(
+private fun InfoPanel(channel: ChannelEntity, program: com.titi.feature.epg.EpgCell?, modifier: Modifier) = Row(
     modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE60E1116)))).padding(horizontal = 48.dp, vertical = 30.dp).testTag("info"),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     Text("${channel.number ?: channel.position + 1}", color = TitiColors.Accent, fontSize = 30.sp, fontWeight = FontWeight.Bold)
     Spacer(Modifier.width(21.dp))
-    Column {
+    Column(Modifier.weight(1f)) {
         Text(channel.name, color = TitiColors.Text, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(channel.groupName, color = TitiColors.TextMuted, fontSize = 15.sp, maxLines = 1)
+        if (program == null) {
+            Text(channel.groupName, color = TitiColors.TextMuted, fontSize = 15.sp, maxLines = 1)
+        } else {
+            Text("${clock(program.start)} – ${clock(program.end)}   ${program.title}", color = TitiColors.TextSoft, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            ProgressBar(program)
+        }
     }
 }
+
+/** Barre d'avancement du programme en cours. */
+@Composable
+private fun ProgressBar(program: com.titi.feature.epg.EpgCell) {
+    val now = System.currentTimeMillis()
+    val fraction = ((now - program.start).toFloat() / (program.end - program.start).coerceAtLeast(1)).coerceIn(0f, 1f)
+    Box(Modifier.padding(top = 6.dp).width(320.dp).height(3.dp).background(TitiColors.Border, RoundedCornerShape(2.dp))) {
+        Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(TitiColors.Accent, RoundedCornerShape(2.dp)))
+    }
+}
+
+private fun clock(t: Long): String = java.text.SimpleDateFormat("HH:mm", java.util.Locale.FRANCE).format(java.util.Date(t))
 
 /** Liste des chaînes à gauche, par-dessus la vidéo ; la chaîne en cours a le focus en premier. */
 @Composable
