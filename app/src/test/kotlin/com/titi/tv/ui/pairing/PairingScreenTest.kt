@@ -4,7 +4,11 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.titi.core.cloud.PairingState
 import org.junit.Assert.assertEquals
@@ -14,6 +18,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
+@OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = "w1920dp-h1080dp-land")
 class PairingScreenTest {
@@ -31,7 +36,9 @@ class PairingScreenTest {
         var retried = false
         compose.setContent { PairingScreen(PairingState.Offline, "https://titi.ipitivi.com", onRetry = { retried = true }) }
         compose.onNodeWithText("Pas de connexion à Internet").assertIsDisplayed()
-        compose.onNodeWithTag("retry").performClick()
+        // Sur une télé, on active un bouton avec OK sur la télécommande : focus puis touche centrale.
+        compose.onNodeWithTag("retry").requestFocus()
+        compose.onNodeWithTag("retry").performKeyInput { pressKey(Key.DirectionCenter) }
         assertTrue(retried)
     }
 

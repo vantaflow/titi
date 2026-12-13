@@ -1,0 +1,172 @@
+package com.titi.tv.ui.player
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.ui.PlayerView
+import androidx.tv.material3.Text
+import com.titi.core.data.ChannelEntity
+import com.titi.core.player.LivePlayer
+import com.titi.core.player.PlaybackStatus
+import com.titi.core.player.Zapper
+import com.titi.tv.ui.theme.TitiColors
+import kotlinx.coroutines.delay
+
+/** Délai d'affichage du panneau d'infos après un changement de chaîne. */
+private const val INFO_PANEL_MS = 4_000L
+
+/**
+ * Lecteur du direct, à la manière des lecteurs IPTV habituels :
+ * - Haut / Bas, Ch+ / Ch− : chaîne suivante ou précédente ; chiffres : aller à un numéro ;
+ * - OK : liste des chaînes à gauche, par-dessus la vidéo ; Retour la referme ;
+ * - un panneau d'infos s'affiche en bas à chaque changement de chaîne.
+ * `play(channel)` lance la lecture (l'appelant reconstitue l'adresse).
+ */
+@Composable
+fun PlayerScreen(channels: List<ChannelEntity>, zapper: Zapper, player: LivePlayer?, play: (ChannelEntity) -> Unit) {
+    val currentId by zapper.current.collectAsState()
+    val typed by zapper.typedNumber.collectAsState()
+    val status = player?.status?.collectAsState()?.value
+    val current = channels.firstOrNull { it.rowId.toString() == currentId }
+    var listOpen by remember { mutableStateOf(false) }
+    var infoVisible by remember { mutableStateOf(true) }
+    val focus = remember { FocusRequester() }
+
+    // Chaque changement de chaîne lance sa lecture et montre le panneau d'infos quelques secondes.
+    LaunchedEffect(current?.rowId) {
+        current?.let(play)
+        infoVisible = true
+        delay(INFO_PANEL_MS)
+        infoVisible = false
+    }
+    LaunchedEffect(listOpen) { if (!listOpen) focus.requestFocus() }
+
+    Box(
+        Modifier.fillMaxSize().background(Color.Black).focusRequester(focus).focusable().onKeyEvent { e ->
+            if (e.type != KeyEventType.KeyDown || listOpen) return@onKeyEvent false
+            when (e.key) {
+                Key.DirectionUp, Key.ChannelUp -> { zapper.next(); true }
+                Key.DirectionDown, Key.ChannelDown -> { zapper.previous(); true }
+                Key.DirectionCenter, Key.Enter -> { listOpen = true; true }
+                Key.Info -> { infoVisible = !infoVisible; true }
+                else -> digitOf(e.key)?.let { zapper.digit(it); true } ?: false
+            }
+        },
+    ) {
+        if (player != null) AndroidView(factory = { ctx -> PlayerView(ctx).apply { useController = false; this.player = player.exo } }, modifier = Modifier.fillMaxSize())
+        StatusOverlay(status)
+        typed?.let { NumberEntry(it) }
+        if (infoVisible && !listOpen && current != null) InfoPanel(current, Modifier.align(Alignment.BottomCenter))
+        if (listOpen) ChannelList(channels, currentId, onPick = { zapper.select(it.rowId.toString()); listOpen = false }, onClose = { listOpen = false })
+    }
+}
+
+private fun digitOf(key: Key): Int? = listOf(Key.Zero, Key.One, Key.Two, Key.Three, Key.Four, Key.Five, Key.Six, Key.Seven, Key.Eight, Key.Nine)
+    .indexOf(key).takeIf { it >= 0 }
+
+/** Panneau du bas : numéro, nom et groupe de la chaîne. */
+@Composable
+private fun InfoPanel(channel: ChannelEntity, modifier: Modifier) = Row(
+    modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE60E1116)))).padding(horizontal = 64.dp, vertical = 40.dp).testTag("info"),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Text("${channel.number ?: channel.position + 1}", color = TitiColors.Accent, fontSize = 40.sp, fontWeight = FontWeight.Bold)
+    Spacer(Modifier.width(28.dp))
+    Column {
+        Text(channel.name, color = TitiColors.Text, fontSize = 32.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(channel.groupName, color = TitiColors.TextMuted, fontSize = 20.sp, maxLines = 1)
+    }
+}
+
+/** Liste des chaînes à gauche, par-dessus la vidéo ; la chaîne en cours a le focus en premier. */
+@Composable
+private fun ChannelList(channels: List<ChannelEntity>, currentId: String?, onPick: (ChannelEntity) -> Unit, onClose: () -> Unit) {
+    val startIndex = channels.indexOfFirst { it.rowId.toString() == currentId }.coerceAtLeast(0)
+    val state = rememberLazyListState(initialFirstVisibleItemIndex = (startIndex - 4).coerceAtLeast(0))
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) { first.requestFocus() }
+    LazyColumn(
+        state = state,
+        modifier = Modifier.fillMaxHeight().width(560.dp).background(Color(0xF00E1116)).padding(vertical = 24.dp).testTag("channel-list")
+            .onKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.Back) { onClose(); true } else false },
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        itemsIndexed(channels, key = { _, c -> c.rowId }) { i, c ->
+            ChannelRow(c, isCurrent = c.rowId.toString() == currentId, modifier = if (i == startIndex) Modifier.focusRequester(first) else Modifier, onClick = { onPick(c) })
+        }
+    }
+}
+
+@Composable
+private fun ChannelRow(c: ChannelEntity, isCurrent: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    androidx.tv.material3.Surface(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp),
+        shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(RoundedCornerShape(10.dp)),
+        colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
+            containerColor = Color.Transparent, focusedContainerColor = TitiColors.SurfaceHigh,
+        ),
+    ) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("${c.number ?: c.position + 1}", color = if (isCurrent) TitiColors.Accent else TitiColors.TextMuted, fontSize = 20.sp, modifier = Modifier.width(72.dp))
+            Text(c.name, color = TitiColors.Text, fontSize = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal)
+        }
+    }
+}
+
+/** Saisie d'un numéro en cours, en haut à droite. */
+@Composable
+private fun NumberEntry(number: String) = Box(Modifier.fillMaxSize().padding(48.dp), contentAlignment = Alignment.TopEnd) {
+    Text(number, color = TitiColors.Text, fontSize = 56.sp, fontWeight = FontWeight.Bold,
+        modifier = Modifier.background(Color(0xCC0E1116), RoundedCornerShape(14.dp)).padding(horizontal = 24.dp, vertical = 8.dp).testTag("typed"))
+}
+
+/** Chargement, nouvel essai ou échec, au centre de l'écran. */
+@Composable
+private fun StatusOverlay(status: PlaybackStatus?) {
+    val text = when (status) {
+        is PlaybackStatus.Retrying -> "Flux interrompu, nouvel essai…"
+        is PlaybackStatus.Failed -> "Cette chaîne ne répond pas."
+        else -> null
+    } ?: return
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Text(text, color = TitiColors.Text, fontSize = 26.sp, modifier = Modifier.background(Color(0xCC0E1116), RoundedCornerShape(14.dp)).padding(24.dp))
+    }
+}

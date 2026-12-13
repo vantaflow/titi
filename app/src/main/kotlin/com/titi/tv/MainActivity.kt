@@ -19,8 +19,16 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import androidx.tv.material3.Text
 import com.titi.core.cloud.PairingState
+import com.titi.core.data.ChannelEntity
+import com.titi.core.data.PlaylistEntity
 import com.titi.core.model.Redact
+import com.titi.core.player.LivePlayer
+import com.titi.core.player.ZapChannel
+import com.titi.core.player.Zapper
+import com.titi.tv.app.AppGraph
+import com.titi.tv.app.StreamUrls
 import com.titi.tv.ui.pairing.PairingScreen
+import com.titi.tv.ui.player.PlayerScreen
 import com.titi.tv.ui.theme.TitiColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -28,43 +36,86 @@ import kotlinx.coroutines.withContext
 
 /**
  * Point d'entrée de TITI, ouvert depuis le lanceur Android TV.
- * Sans liste : écran du code télé. Liste reçue : import puis bilan (le lecteur arrive avec la story S-10).
+ * - Des chaînes sont déjà en base : lecteur directement.
+ * - Sinon : écran du code télé ; à l'arrivée d'une liste, import puis lecteur.
  */
 class MainActivity : ComponentActivity() {
-    private var loaded by mutableStateOf<List<String>?>(null)
+    /** Ce qu'affiche l'appli : rien encore (null), le lecteur, ou un message d'erreur. */
+    private var screen by mutableStateOf<Screen?>(null)
+    private var player: LivePlayer? = null
+
+    private sealed interface Screen {
+        data object Pairing : Screen
+        data class Player(val channels: List<ChannelEntity>, val playlists: Map<String, PlaylistEntity>) : Screen
+        data class Error(val lines: List<String>) : Screen
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val graph = (application as TitiApp).graph
         val pairing = graph.pairingFlow()
-        lifecycleScope.launch(Dispatchers.IO) { pairing.run() }
+
         lifecycleScope.launch {
-            pairing.state.collect { state ->
-                if (state is PairingState.ListsReady) loaded = loadLists(graph)
+            val existing = withContext(Dispatchers.IO) { playerScreen(graph) }
+            screen = existing ?: Screen.Pairing.also {
+                launch(Dispatchers.IO) { pairing.run() }
+                pairing.state.collect { state -> if (state is PairingState.ListsReady) screen = loadLists(graph) }
             }
         }
+
         setContent {
-            val state by pairing.state.collectAsState()
-            val summary = loaded
-            if (summary == null) PairingScreen(state, graph.siteUrl, onRetry = pairing::retry) else Summary(summary)
+            when (val s = screen) {
+                null -> Unit
+                Screen.Pairing -> {
+                    val state by pairing.state.collectAsState()
+                    PairingScreen(state, graph.siteUrl, onRetry = pairing::retry)
+                }
+                is Screen.Player -> PlayerHost(s, graph)
+                is Screen.Error -> Message(s.lines)
+            }
         }
     }
 
-    /** Importe les listes reçues et rend une ligne de bilan par liste. */
-    private suspend fun loadLists(graph: com.titi.tv.app.AppGraph): List<String> = withContext(Dispatchers.IO) {
-        val device = graph.deviceStore.load() ?: return@withContext listOf("Télé inconnue du site")
-        runCatching { graph.listsLoader().loadAll(device) }.fold(
-            onSuccess = { results -> results.map { (name, r) -> if (r.error == null) "$name : ${r.channels} chaînes" else "$name : ${Redact.urls(r.error!!)}" } },
-            onFailure = { listOf("Échec du chargement : ${Redact.urls(it.message ?: "erreur")}") },
-        )
+    override fun onStop() {
+        super.onStop()
+        player?.stop() // pas de son ni de données consommées quand TITI n'est plus à l'écran
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        player?.release()
+    }
+
+    @Composable
+    private fun PlayerHost(s: Screen.Player, graph: AppGraph) {
+        val urls = StreamUrls(graph.secretBox)
+        val lp = player ?: LivePlayer(this, graph.http, lifecycleScope).also { player = it }
+        val zapper = Zapper(s.channels.map { ZapChannel(it.rowId.toString(), it.number ?: (it.position + 1)) }, startId = null, scope = lifecycleScope)
+        PlayerScreen(s.channels, zapper, lp) { channel -> lp.play(urls.urlOf(channel, s.playlists.getValue(channel.playlistId))) }
+    }
+
+    /** Lecteur sur les chaînes déjà en base, ou null s'il n'y en a pas. */
+    private suspend fun playerScreen(graph: AppGraph): Screen.Player? {
+        val playlists = graph.db.playlists().all().filter { it.enabled }
+        val channels = playlists.flatMap { graph.db.channels().visible(it.id) }
+        return if (channels.isEmpty()) null else Screen.Player(channels, playlists.associateBy { it.id })
+    }
+
+    /** Importe les listes reçues du site, puis ouvre le lecteur (ou dit ce qui a échoué). */
+    private suspend fun loadLists(graph: AppGraph): Screen = withContext(Dispatchers.IO) {
+        val device = graph.deviceStore.load() ?: return@withContext Screen.Error(listOf("Télé inconnue du site"))
+        val results = runCatching { graph.listsLoader().loadAll(device) }.getOrElse { e ->
+            return@withContext Screen.Error(listOf("Échec du chargement : ${Redact.urls(e.message ?: "erreur")}"))
+        }
+        playerScreen(graph) ?: Screen.Error(results.map { (name, r) -> "$name : ${Redact.urls(r.error ?: "aucune chaîne")}" })
     }
 }
 
 @Composable
-private fun Summary(lines: List<String>) = Column(
+private fun Message(lines: List<String>) = Column(
     Modifier.fillMaxSize().background(TitiColors.Background).padding(96.dp),
     verticalArrangement = Arrangement.spacedBy(16.dp),
 ) {
-    Text("Listes reçues", color = TitiColors.Text, fontSize = 40.sp)
+    Text("Impossible d'afficher les chaînes", color = TitiColors.Text, fontSize = 40.sp)
     lines.forEach { Text(it, color = TitiColors.TextSoft, fontSize = 24.sp) }
 }

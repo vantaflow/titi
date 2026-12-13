@@ -66,6 +66,8 @@ dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:cloud"))
     implementation(project(":core:data"))
+    implementation(project(":core:player"))
+    implementation(libs.media3.ui)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)

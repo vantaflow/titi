@@ -16,6 +16,10 @@ android {
 
 dependencies {
     api(libs.coroutines.core)
+    api(libs.media3.exoplayer)
+    implementation(libs.media3.hls)
+    implementation(libs.media3.okhttp)
+    implementation(libs.okhttp)
     testImplementation(libs.junit)
     testImplementation(libs.coroutines.test)
 }
