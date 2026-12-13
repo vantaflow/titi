@@ -80,6 +80,9 @@ class Importer(private val db: TitiDatabase) {
             }
             flush()
             db.withTransaction {
+                // Dates d'ajout et de modification (tris « par date d'ajout » et « par dernière modification »).
+                db.organize().recordChanges(playlistId, oldGeneration = playlist.activeGeneration, newGeneration = generation, now = now)
+                db.organize().recordFirstSeen(playlistId, generation, now)
                 db.playlists().activate(playlistId, generation, now)
                 db.channels().deleteOtherGenerations(playlistId, keep = generation)
             }
