@@ -40,4 +40,12 @@ class PlayerActions(
     val openMultiview: () -> Unit = {},
     /** Passe en image dans l'image (la vidéo continue en petit). */
     val pictureInPicture: () -> Unit = {},
+    /** Affectation des touches (Réglages › Télécommande). */
+    val remote: com.titi.core.player.RemoteMap = com.titi.core.player.RemoteMap(),
+    /** Revient à la chaîne regardée juste avant. */
+    val lastChannel: () -> Unit = {},
+    val openSearch: () -> Unit = {},
+    /** Ordre et boutons cachés du panneau d'options (Réglages › Télécommande). */
+    val panelOrder: List<String> = emptyList(),
+    val panelHidden: Set<String> = emptySet(),
 )

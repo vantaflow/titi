@@ -272,7 +272,7 @@ private fun GuideGrid(
             view.playingRow = channels.indexOfFirst { it.rowId.toString() == currentId }
             if (view.tag !== channels) {
                 view.tag = channels
-                view.rows = channels.map { EpgRow("${it.number ?: it.position + 1}", nameOf(it)) }
+                view.rows = channels.map { EpgRow(if (TitiColors.showNumbers) "${it.number ?: it.position + 1}" else "", nameOf(it)) }
                 view.programsOf = programsOf(channels) { view.postInvalidate() }
                 val logos = com.titi.tv.app.LogoCache(context) { view.postInvalidate() }
                 view.logoOf = { row -> logos.logoOf(channels.getOrNull(row)?.logo) }

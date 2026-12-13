@@ -55,6 +55,18 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_WATCH = "watch"
     }
 
+    /** Proposition de mise à jour affichée par-dessus tout (une fois par lancement). */
+    private var updatePrompt by mutableStateOf<com.titi.tv.ui.common.Choice?>(null)
+
+    /** Demande de code PIN affichée par-dessus tout : titre, ce qu'on fait du code, et l'abandon. */
+    private class PinPrompt(val title: String, val onPin: (String) -> Unit, val onCancel: () -> Unit = {})
+    private var pinPrompt by mutableStateOf<PinPrompt?>(null)
+    private val parental by lazy { com.titi.tv.app.ParentalControl(getSharedPreferences("titi-parental", MODE_PRIVATE)) }
+    /** Les réglages protégés par PIN ont été ouverts dans cette session. */
+    private var settingsUnlocked by mutableStateOf(false)
+    /** Augmente après un PIN accepté : la chaîne bloquée est alors lancée. */
+    private var unlockTick by mutableStateOf(0)
+
     /** Chaîne demandée par un rappel (« liste|nom »), traitée par l'écran du lecteur puis effacée. */
     private var pendingWatch by mutableStateOf<String?>(null)
 
@@ -90,7 +102,7 @@ class MainActivity : ComponentActivity() {
         val graph = (application as TitiApp).graph
         intent?.getStringExtra(EXTRA_WATCH)?.let { pendingWatch = it }
         // Couleur d'accent choisie dans les réglages (bleu par défaut).
-        TitiColors.accentName = getSharedPreferences("titi-look", MODE_PRIVATE).getString("accent", "Bleu") ?: "Bleu"
+        TitiColors.load(getSharedPreferences("titi-look", MODE_PRIVATE))
         playerSettings = com.titi.core.player.PlayerSettings.decode(getSharedPreferences("titi-player", MODE_PRIVATE).getString("settings", null))
         // Écran d'ouverture choisi dans Réglages › Général.
         if (startScreen() == com.titi.tv.ui.settings.StartScreen.FULLSCREEN) mode = Mode.FULLSCREEN
@@ -115,6 +127,12 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
+            // Taille du texte choisie dans Réglages › Apparence : appliquée à toute l'interface.
+            val base = androidx.compose.ui.platform.LocalDensity.current
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(base.density, base.fontScale * TitiColors.textScale),
+            ) {
+            androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
             when (val s = screen) {
                 null -> Unit
                 Screen.Pairing -> {
@@ -124,6 +142,25 @@ class MainActivity : ComponentActivity() {
                 is Screen.Player -> PlayerHost(s, graph)
                 is Screen.Error -> Message(s.lines, onRetry = { lifecycleScope.launch { screen = loadLists(graph) } })
                 is Screen.Loading -> Loading(s.listName, s.channels)
+            }
+            // Horloge (Réglages › Apparence) en plein écran et sur l'écran principal.
+            if (TitiColors.clockPosition != "Non" && screen is Screen.Player && (mode == Mode.FULLSCREEN || mode == Mode.HOME) && !inPip) com.titi.tv.ui.common.Clock()
+            updatePrompt?.let { u ->
+                BackHandler { updatePrompt = null }
+                androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) { com.titi.tv.ui.common.ChoicePanel(u, Modifier.align(androidx.compose.ui.Alignment.CenterEnd)) }
+            }
+            // Code PIN demandé (chaîne bloquée, réglages protégés) : par-dessus tout ; Retour l'abandonne.
+            pinPrompt?.let { prompt ->
+                BackHandler { pinPrompt = null; prompt.onCancel() }
+                androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xAA000000))) {
+                    com.titi.tv.ui.common.TextInputPanel(
+                        prompt.title, "", { pin -> prompt.onPin(pin) },
+                        modifier = Modifier.align(androidx.compose.ui.Alignment.CenterEnd), password = true, numeric = true,
+                        hint = "Contrôle parental",
+                    )
+                }
+            }
+            }
             }
         }
     }
@@ -193,8 +230,17 @@ class MainActivity : ComponentActivity() {
         var replayRequest by remember { mutableStateOf<Pair<String, Long>?>(null) }
         // La chaîne en cours joue dans tous les modes TV (plein écran comme aperçu de l'écran principal),
         // en direct ou en replay selon la demande.
-        LaunchedEffect(currentId, replayRequest, lp) {
+        LaunchedEffect(currentId, replayRequest, lp, unlockTick) {
             val c = s.channels.firstOrNull { it.rowId.toString() == currentId } ?: return@LaunchedEffect
+            // Chaîne bloquée (contrôle parental) : rien ne joue tant que le PIN n'est pas donné.
+            if (parental.needsPin(c)) {
+                lp.stop()
+                pinPrompt = PinPrompt("Chaîne bloquée : code PIN", onPin = { pin ->
+                    val error = parental.tryPin(pin)
+                    if (error == null) { pinPrompt = null; unlockTick++ } else toast(error)
+                })
+                return@LaunchedEffect
+            }
             val playlist = s.playlists.getValue(c.playlistId)
             val live = runCatching { urls.playable(c, playlist, graph.http) }.getOrElse { urls.urlOf(c, playlist) }
             val request = replayRequest?.takeIf { it.first == currentId }
@@ -221,12 +267,32 @@ class MainActivity : ComponentActivity() {
         var favoriteIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
         LaunchedEffect(s) { favoriteIds = withContext(Dispatchers.IO) { com.titi.core.data.Library(graph.db).favorites().map { it.rowId }.toSet() } }
         val currentChannel = s.channels.firstOrNull { it.rowId.toString() == currentId }
+        // Télécommande (Réglages › Télécommande) : affectation des touches, ordre et boutons cachés du panneau.
+        val remotePrefs = remember { getSharedPreferences("titi-remote", MODE_PRIVATE) }
+        var remoteMap by remember { mutableStateOf(com.titi.core.player.RemoteMap.decode(remotePrefs.getString("keys", null))) }
+        var panelOrder by remember { mutableStateOf(remotePrefs.getString("panelOrder", null)?.split(',')?.filter { it.isNotBlank() } ?: com.titi.tv.ui.player.PANEL_BUTTONS.map { it.first }) }
+        var panelHidden by remember { mutableStateOf(remotePrefs.getStringSet("panelHidden", emptySet()).orEmpty()) }
+        // Chaîne regardée juste avant la chaîne en cours (touche « dernière chaîne »).
+        var previousId by remember { mutableStateOf<String?>(null) }
+        var lastSeenId by remember { mutableStateOf<String?>(null) }
+        LaunchedEffect(currentId) { if (lastSeenId != null && lastSeenId != currentId) previousId = lastSeenId; lastSeenId = currentId }
         // Catalogue des chaînes organisé par la personne ; rechargé après chaque action (catalogVersion).
         val sortPrefs = remember { getSharedPreferences("titi-sorts", MODE_PRIVATE) }
         var catalogVersion by remember { mutableStateOf(0) }
         var catalog by remember { mutableStateOf<com.titi.core.data.ChannelCatalog?>(null) }
         LaunchedEffect(s, catalogVersion) { catalog = withContext(Dispatchers.IO) { com.titi.tv.app.CatalogLoader.load(graph.db, s.channels, sortPrefs) } }
         val organizer = remember { com.titi.core.data.ChannelOrganizer(graph.db) }
+        val backups = remember { com.titi.tv.app.BackupManager(this, graph.db) }
+        val updater = remember { com.titi.tv.app.AppUpdater(this, graph.siteUrl, graph.http) }
+        // Une fois par lancement : si une version plus récente existe, TITI la propose.
+        LaunchedEffect(Unit) {
+            updater.newer(BuildConfig.VERSION_CODE)?.let { release ->
+                updatePrompt = com.titi.tv.ui.common.Choice("Nouvelle version ${release.versionName}", listOf("Installer maintenant", "Plus tard"), null) { l ->
+                    updatePrompt = null
+                    if (l.startsWith("Installer")) lifecycleScope.launch { toast(updater.install(release)) }
+                }
+            }
+        }
         val library = remember { com.titi.core.data.Library(graph.db) }
         // Chaque action d'organisation passe par la base puis recharge le catalogue.
         fun organizeAction(block: suspend () -> Unit) {
@@ -254,6 +320,16 @@ class MainActivity : ComponentActivity() {
                 organizeAction { organizer.setManualOrder(list) }
             },
             resetPositions = { g -> organizeAction { g.playlistId?.let { organizer.resetPositions(it, g.name) } } },
+            canBlock = { parental.hasPin },
+            isBlocked = parental::isBlocked,
+            isGroupBlocked = parental::isGroupBlocked,
+            toggleBlock = { target ->
+                // Bloquer est libre ; débloquer demande le code PIN.
+                val blocked = when (target) { is ChannelEntity -> parental.isBlocked(target); is com.titi.core.data.CatalogGroup -> parental.isGroupBlocked(target); else -> false }
+                fun apply() { when (target) { is ChannelEntity -> parental.toggle(target); is com.titi.core.data.CatalogGroup -> parental.toggle(target) }; catalogVersion++ }
+                if (!blocked) { apply(); toast("Bloqué : le code PIN sera demandé") }
+                else pinPrompt = PinPrompt("Débloquer : code PIN", onPin = { pin -> if (parental.checkPin(pin)) { pinPrompt = null; apply(); toast("Débloqué") } else toast("Code PIN incorrect") })
+            },
         )
         // Enregistrements en cours (« liste|nom »), relus après chaque action et toutes les 15 s.
         val planner = graph.planner
@@ -305,6 +381,11 @@ class MainActivity : ComponentActivity() {
             sleepLeft = { sleepAt?.let { ((it - System.currentTimeMillis()) / 60_000 + 1).toInt() } },
             openExternal = { openExternal(lp.url) },
             openMultiview = { lp.stop(); relaunchLive = true; mode = Mode.MULTIVIEW },
+            remote = remoteMap,
+            lastChannel = { previousId?.let { zapper.select(it) } },
+            openSearch = { mode = Mode.SEARCH },
+            panelOrder = panelOrder,
+            panelHidden = panelHidden,
             pictureInPicture = { enterPip() },
             isFavorite = { it.rowId in favoriteIds },
             toggleFavorite = { c ->
@@ -447,6 +528,12 @@ class MainActivity : ComponentActivity() {
                 // Un enregistrement (pas de fiche VOD) ramène à la liste des enregistrements.
                 mode = if (playing == null) Mode.RECORDINGS else Mode.VOD
             }
+        } else if (mode == Mode.SETTINGS && parental.pinForSettings && parental.hasPin && !settingsUnlocked) {
+            LaunchedEffect(Unit) {
+                pinPrompt = PinPrompt("Réglages protégés : code PIN", onPin = { pin ->
+                    if (parental.checkPin(pin)) { settingsUnlocked = true; pinPrompt = null } else toast("Code PIN incorrect")
+                }, onCancel = { mode = Mode.HOME })
+            }
         } else if (mode == Mode.SETTINGS) {
             com.titi.tv.ui.settings.SettingsScreen(
                 siteUrl = graph.siteUrl,
@@ -458,6 +545,43 @@ class MainActivity : ComponentActivity() {
                     hiddenGroups = catalog?.groups(includeHidden = true)?.filter { it.hidden }.orEmpty(),
                     onUnhide = { g -> organizeAction { g.playlistId?.let { organizer.setGroupHidden(it, g.name, false) } } },
                     onResetWatchTime = { organizeAction { organizer.resetWatchTime() } },
+                ),
+                remote = com.titi.tv.ui.settings.RemoteSettings(
+                    map = remoteMap,
+                    onMap = { remoteMap = it; remotePrefs.edit().putString("keys", it.encode()).apply() },
+                    panelOrder = panelOrder,
+                    panelHidden = panelHidden,
+                    onPanel = { order, hidden ->
+                        panelOrder = order; panelHidden = hidden
+                        remotePrefs.edit().putString("panelOrder", order.joinToString(",")).putStringSet("panelHidden", hidden).apply()
+                    },
+                ),
+                parental = com.titi.tv.ui.settings.ParentalSettings(
+                    hasPin = parental.hasPin,
+                    checkPin = parental::checkPin,
+                    setPin = { parental.setPin(it); catalogVersion++ },
+                    duration = parental.duration,
+                    onDuration = { parental.duration = it },
+                    pinForSettings = parental.pinForSettings,
+                    onPinForSettings = { parental.pinForSettings = it },
+                    blockedCount = parental.blockedCount,
+                ),
+                general = com.titi.tv.ui.settings.GeneralSettings(
+                    backup = { withContext(Dispatchers.IO) { runCatching { "Sauvegarde enregistrée : " + backups.backup().name }.getOrElse { "Sauvegarde impossible : ${it.message}" } } },
+                    backups = { backups.list() },
+                    restore = { name ->
+                        val result = withContext(Dispatchers.IO) { runCatching { backups.restore(name) } }
+                        result.fold({ n ->
+                            // Les réglages restaurés sont relus en redémarrant l'écran.
+                            TitiColors.load(getSharedPreferences("titi-look", MODE_PRIVATE)); catalogVersion++
+                            lifecycleScope.launch { kotlinx.coroutines.delay(1_500); recreate() }
+                            "Sauvegarde restaurée ($n favoris) : TITI redémarre"
+                        }, { "Restauration impossible : ${it.message}" })
+                    },
+                    checkUpdate = {
+                        val release = updater.newer(BuildConfig.VERSION_CODE)
+                        if (release == null) "TITI est à jour (version ${BuildConfig.VERSION_NAME})" else updater.install(release)
+                    },
                 ),
                 planner = planner.settings,
                 onPlanner = { planner.settings = it },

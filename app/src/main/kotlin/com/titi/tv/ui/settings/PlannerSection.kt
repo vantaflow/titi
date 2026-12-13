@@ -5,7 +5,7 @@ import com.titi.tv.planner.SmbShare
 import com.titi.tv.ui.common.Choice
 
 /** Saisie d'un texte demandée par une ligne de réglage (titre, valeur de départ, ce qu'on fait du texte). */
-class TextRequest(val title: String, val initial: String, val password: Boolean = false, val onDone: (String) -> Unit)
+class TextRequest(val title: String, val initial: String, val password: Boolean = false, val numeric: Boolean = false, val onDone: (String) -> Unit)
 
 /**
  * Rubrique « Enregistrements et rappels » : marges, partage SMB (serveur, partage, dossier, identifiants),

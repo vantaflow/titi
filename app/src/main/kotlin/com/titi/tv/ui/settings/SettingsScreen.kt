@@ -18,7 +18,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Menu
@@ -82,8 +84,16 @@ fun SettingsScreen(
     channels: ChannelsSettings = ChannelsSettings(),
     planner: com.titi.tv.planner.PlannerSettings = com.titi.tv.planner.PlannerSettings(),
     onPlanner: (com.titi.tv.planner.PlannerSettings) -> Unit = {},
+    remote: RemoteSettings = RemoteSettings(),
+    parental: ParentalSettings = ParentalSettings(),
+    /** Sauvegarde, restauration et mise à jour (rubrique Général / À propos). */
+    general: GeneralSettings = GeneralSettings(),
     onBack: () -> Unit,
 ) {
+    var reorderRequest by remember { mutableStateOf<ReorderRequest?>(null) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // Court message en bas de l'écran (code enregistré, sauvegarde faite…).
+    val say: (String) -> Unit = { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_LONG).show() }
     var plannerNow by remember { mutableStateOf(planner) }
     // Options simples gardées dans les préférences « titi-look » (lues aussi par l'activité et le démarrage de la box).
     val look = androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("titi-look", android.content.Context.MODE_PRIVATE)
@@ -100,7 +110,14 @@ fun SettingsScreen(
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { first.requestFocus() }
     // Retour ferme d'abord le panneau de choix, puis les réglages.
-    BackHandler { if (textRequest != null) textRequest = null else if (choice != null) choice = null else onBack() }
+    BackHandler {
+        when {
+            reorderRequest != null -> reorderRequest = null
+            textRequest != null -> textRequest = null
+            choice != null -> choice = null
+            else -> onBack()
+        }
+    }
 
     val sections: List<Pair<Pair<String, ImageVector>, List<SettingRow>>> = listOf(
         ("Listes" to Icons.AutoMirrored.Filled.List) to listOf(
@@ -113,18 +130,20 @@ fun SettingsScreen(
             },
         ),
         ("Lecture" to Icons.Filled.PlayArrow) to playerRows(playerNow, { playerNow = it; onPlayer(it) }, { choice = it }),
-        ("Chaînes" to Icons.Filled.Menu) to channelsRows(channels, { choice = it }, { m -> message = m }),
+        ("Chaînes" to Icons.Filled.Menu) to channelsRows(channels, { choice = it }, say),
         ("Enregistrements et rappels" to Icons.Filled.DateRange) to plannerRows(plannerNow, { plannerNow = it; onPlanner(it) }, { choice = it }, { textRequest = it }),
-        ("Apparence" to Icons.Filled.Star) to listOf(
-            SettingRow("Couleur d'accent", TitiColors.accentName) {
-                choice = Choice("Couleur d'accent", ACCENTS.map { it.first }, TitiColors.accentName, { n -> ACCENTS.firstOrNull { it.first == n }?.second }) {
-                    onAccent(it); choice = null
-                }
-            },
-        ),
+        ("Télécommande" to Icons.Filled.Build) to remoteRows(remote, { choice = it }, { reorderRequest = it }),
+        ("Contrôle parental" to Icons.Filled.Lock) to parentalRows(parental, { choice = it }, { textRequest = it }, say),
+        ("Apparence" to Icons.Filled.Star) to appearanceRows(look) { choice = it },
         ("Général" to Icons.Filled.Settings) to listOf(
             lookToggle("Image dans l'image au bouton Accueil", "pipOnHome", look, { lookVersion++ }) { choice = it },
             lookToggle("Lancer TITI au démarrage de la box", "autostart", look, { lookVersion++ }) { choice = it },
+            SettingRow("Sauvegarder mes réglages", "Favoris, groupes, noms, réglages : fichier sur la box") { scope.launch { say(general.backup()) } },
+            SettingRow("Restaurer une sauvegarde", "${general.backups().size} sauvegarde(s) sur la box") {
+                val files = general.backups()
+                if (files.isEmpty()) say("Aucune sauvegarde sur la box")
+                else choice = Choice("Restaurer une sauvegarde", files, null) { f -> choice = null; scope.launch { say(general.restore(f)) } }
+            },
             SettingRow("Au démarrage", start.label) {
                 choice = Choice("Au démarrage", StartScreen.entries.map { it.label }, start.label, { null }) { picked ->
                     StartScreen.entries.first { it.label == picked }.let { start = it; onStartScreen(it) }
@@ -134,6 +153,8 @@ fun SettingsScreen(
         ),
         ("À propos" to Icons.Filled.Info) to listOf(
             SettingRow("TITI $version", "Lecteur IPTV pour Android TV  ·  listes synchronisées avec ${siteUrl.removePrefix("https://")}") {},
+            SettingRow("Rechercher une mise à jour", "Vérifiée (empreinte SHA-256) avant l'installation") { scope.launch { say(general.checkUpdate()) } },
+            SettingRow("Licences", LICENCES) {},
         ),
     )
 
@@ -158,7 +179,8 @@ fun SettingsScreen(
         }
         // Panneau de choix
         choice?.let { c -> ChoicePanel(c) }
-        textRequest?.let { t -> com.titi.tv.ui.common.TextInputPanel(t.title, t.initial, t.onDone, password = t.password) }
+        reorderRequest?.let { r -> com.titi.tv.ui.common.ReorderPanel(r.title, r.items, r.labelOf, r.onSave) }
+        textRequest?.let { t -> com.titi.tv.ui.common.TextInputPanel(t.title, t.initial, t.onDone, password = t.password, numeric = t.numeric) }
     }
 }
 

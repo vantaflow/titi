@@ -41,6 +41,11 @@ class OrganizeActions(
     val sortOf: (CatalogGroup) -> ChannelSort?,
     val saveOrder: (CatalogGroup, List<ChannelEntity>) -> Unit,
     val resetPositions: (CatalogGroup) -> Unit,
+    /** Contrôle parental : possible seulement quand un code PIN existe. `toggleBlock` reçoit une chaîne ou un groupe. */
+    val canBlock: () -> Boolean = { false },
+    val isBlocked: (ChannelEntity) -> Boolean = { false },
+    val isGroupBlocked: (CatalogGroup) -> Boolean = { false },
+    val toggleBlock: (Any) -> Unit = {},
 )
 
 /** Enregistrer ou se faire rappeler un programme depuis le guide (OK long). */
@@ -92,6 +97,7 @@ fun channelMenu(
         }))
     }
     if (group.kind == CatalogKind.CUSTOM) entries["Retirer de ce groupe"] = { a.removeFrom(group.name, c); show(null) }
+    if (a.canBlock()) entries[if (a.isBlocked(c)) "Débloquer la chaîne (code PIN)" else "Bloquer la chaîne (contrôle parental)"] = { show(null); a.toggleBlock(c) }
     return OrganizeOverlay.Menu(Choice(catalog.nameOf(c), entries.keys.toList(), null) { entries[it]?.invoke() })
 }
 
@@ -110,6 +116,7 @@ fun groupMenu(
         if (g.kind == CatalogKind.PROVIDER && g.label != g.name) entries["Restaurer le nom d'origine"] = { a.renameGroup(g, null); show(null) }
     }
     if (g.kind == CatalogKind.PROVIDER) entries[if (g.hidden) "Afficher le groupe" else "Masquer le groupe"] = { a.setGroupHidden(g, !g.hidden); show(null) }
+    if (g.kind == CatalogKind.PROVIDER && a.canBlock()) entries[if (a.isGroupBlocked(g)) "Débloquer le groupe (code PIN)" else "Bloquer le groupe (contrôle parental)"] = { show(null); a.toggleBlock(g) }
     entries["Trier les chaînes"] = {
         val current = a.sortOf(g)
         show(OrganizeOverlay.Menu(Choice("Trier les chaînes", listOf("Tri général des réglages") + SORT_LABELS.values, current?.let { SORT_LABELS[it] } ?: "Tri général des réglages") { l ->

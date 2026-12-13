@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fichiers que TITI peut confier à une autre appli : seulement l'APK de mise à jour téléchargé. -->
+<paths>
+    <cache-path name="mises-a-jour" path="mises-a-jour/" />
+</paths>

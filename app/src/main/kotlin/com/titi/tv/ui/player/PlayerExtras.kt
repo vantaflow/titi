@@ -88,7 +88,7 @@ internal fun OptionsPanel(
     close: () -> Unit,
     modifier: Modifier,
 ) {
-    val entries = buildList<Pair<String, () -> Unit>> {
+    val allEntries = buildList<Pair<String, () -> Unit>> {
         add("Pistes audio" to {
             val opts = Tracks.options(exo, C.TRACK_TYPE_AUDIO)
             open(Choice("Pistes audio", opts.map { it.label }.ifEmpty { listOf("Aucune autre piste") }, opts.firstOrNull { it.selected }?.label) { l ->
@@ -141,6 +141,10 @@ internal fun OptionsPanel(
         add((if (actions.isFavorite(channel)) "Retirer des favoris" else "Ajouter aux favoris") to { actions.toggleFavorite(channel); close() })
         add("Ouvrir dans un lecteur externe" to { actions.openExternal(); close() })
     }
+    // Ordre et boutons cachés choisis dans Réglages › Télécommande.
+    val entries = allEntries
+        .filter { panelKeyOf(it.first) !in actions.panelHidden }
+        .sortedBy { e -> actions.panelOrder.indexOf(panelKeyOf(e.first)).let { if (it < 0) Int.MAX_VALUE else it } }
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { first.requestFocus() }
     Column(modifier.fillMaxHeight().width(360.dp).background(TitiColors.Surface).padding(vertical = 28.dp, horizontal = 14.dp)) {
@@ -161,4 +165,28 @@ internal fun OptionsPanel(
             }
         }
     }
+}
+
+/** Boutons du panneau d'options (clé stable → nom affiché dans les réglages), dans l'ordre d'origine. */
+val PANEL_BUTTONS: List<Pair<String, String>> = listOf(
+    "AUDIO" to "Pistes audio", "SUBS" to "Sous-titres", "VIDEO" to "Pistes vidéo", "ASPECT" to "Format d'image",
+    "SLEEP" to "Minuterie de sommeil", "RESTART" to "Redémarrer le programme", "LIVE" to "Revenir au direct",
+    "RECORD" to "Enregistrer / arrêter", "MULTIVIEW" to "Multi-vue", "PIP" to "Image dans l'image",
+    "FAVORITE" to "Favoris", "EXTERNAL" to "Lecteur externe",
+)
+
+/** Clé stable d'une entrée du panneau d'après son libellé (qui peut varier : « reste 12 min », « Retirer des favoris »…). */
+internal fun panelKeyOf(label: String): String = when {
+    label.startsWith("Pistes audio") -> "AUDIO"
+    label.startsWith("Sous-titres") -> "SUBS"
+    label.startsWith("Pistes vidéo") -> "VIDEO"
+    label.startsWith("Format") -> "ASPECT"
+    label.startsWith("Minuterie") -> "SLEEP"
+    label.startsWith("Redémarrer") -> "RESTART"
+    label.startsWith("Revenir au direct") -> "LIVE"
+    label.contains("nregistre") -> "RECORD"
+    label.startsWith("Multi-vue") -> "MULTIVIEW"
+    label.startsWith("Image dans") -> "PIP"
+    label.contains("favoris") -> "FAVORITE"
+    else -> "EXTERNAL"
 }

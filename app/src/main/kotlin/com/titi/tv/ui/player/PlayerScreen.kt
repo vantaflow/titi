@@ -37,6 +37,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import com.titi.core.player.RemoteAction
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -91,6 +92,8 @@ fun PlayerScreen(
     // Panneau d'options (touche Menu ou tuile « Options ») et choix ouvert depuis ce panneau.
     var optionsOpen by remember { mutableStateOf(false) }
     var choice by remember { mutableStateOf<com.titi.tv.ui.common.Choice?>(null) }
+    // Touche à appui long en attente : décidée au relâchement (court) ou à la répétition (long).
+    var pendingKey by remember { mutableStateOf<com.titi.core.player.RemoteKey?>(null) }
     val focus = remember { FocusRequester() }
     val replaying = actions.replayStart != null
     val hasReplay = current != null && actions.canReplay(current, System.currentTimeMillis() - 60_000)
@@ -121,28 +124,56 @@ fun PlayerScreen(
 
     Box(
         Modifier.fillMaxSize().background(Color.Black).focusRequester(focus).focusable().onKeyEvent { e ->
-            if (e.type != KeyEventType.KeyDown || panelOpen) return@onKeyEvent false
+            if (panelOpen) return@onKeyEvent false
             val rw = -actions.settings.rwStepSec * 1_000L
             val ff = actions.settings.ffStepSec * 1_000L
-            when (e.key) {
-                // Replay : RW / FF reculent et avancent ; en replay, Gauche / Droite aussi.
-                Key.MediaRewind -> { if (hasReplay) actions.seekBy(rw); true }
-                Key.MediaFastForward -> { if (replaying) actions.seekBy(ff); true }
-                Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> { player?.togglePause(); true }
-                Key.DirectionRight -> { if (replaying) actions.seekBy(ff); replaying }
-                Key.DirectionLeft -> when {
-                    replaying || (hasReplay && actions.settings.leftRewinds) -> { actions.seekBy(rw); true }
-                    else -> { guideOpen = programsOf != null; true }
+            // Chiffres : aller à un numéro de chaîne.
+            if (e.type == KeyEventType.KeyDown) digitOf(e.key)?.let { zapper.digit(it); return@onKeyEvent true }
+            // En replay, Gauche et Droite reculent et avancent, quelle que soit leur affectation.
+            if (e.type == KeyEventType.KeyDown && replaying && (e.key == Key.DirectionLeft || e.key == Key.DirectionRight)) {
+                actions.seekBy(if (e.key == Key.DirectionLeft) rw else ff); return@onKeyEvent true
+            }
+            if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionLeft && hasReplay && actions.settings.leftRewinds) {
+                actions.seekBy(rw); return@onKeyEvent true
+            }
+            val key = remoteKeyOf(e.key) ?: return@onKeyEvent false
+            val long = longVariant(key)
+            // Touche sans appui long : l'action part à l'appui. Avec appui long : elle se décide au relâchement
+            // (appui court) ou à la première répétition (appui long).
+            fun perform(k: com.titi.core.player.RemoteKey) {
+                when (actions.remote.actionFor(k)) {
+                    RemoteAction.NOTHING -> {}
+                    RemoteAction.NEXT_CHANNEL -> zapper.next()
+                    RemoteAction.PREVIOUS_CHANNEL -> zapper.previous()
+                    RemoteAction.LAST_CHANNEL -> actions.lastChannel()
+                    RemoteAction.CHANNEL_LIST -> listOpen = true
+                    RemoteAction.GUIDE -> guideOpen = programsOf != null
+                    RemoteAction.INFO -> infoVisible = !infoVisible
+                    RemoteAction.TILES -> tilesOpen = true
+                    RemoteAction.OPTIONS -> optionsOpen = true
+                    RemoteAction.FAVORITE -> current?.let(actions.toggleFavorite)
+                    RemoteAction.PLAY_PAUSE -> player?.togglePause()
+                    RemoteAction.STOP -> player?.stop()
+                    RemoteAction.REWIND -> if (hasReplay) actions.seekBy(rw)
+                    RemoteAction.FORWARD -> if (replaying) actions.seekBy(ff)
+                    RemoteAction.RESTART_PROGRAM -> current?.let { c -> nowOnAir?.takeIf { actions.canReplay(c, it.start) }?.let { actions.replay(c, it.start) } }
+                    RemoteAction.GO_LIVE -> actions.goLive()
+                    RemoteAction.RECORD -> current?.let { c -> if (actions.isRecording(c)) actions.stopRecording(c) else actions.recordNow(c, nowOnAir?.end, nowOnAir?.title ?: c.name) }
+                    RemoteAction.MULTIVIEW -> actions.openMultiview()
+                    RemoteAction.PIP -> actions.pictureInPicture()
+                    RemoteAction.SEARCH -> actions.openSearch()
+                    RemoteAction.EXTERNAL_PLAYER -> actions.openExternal()
+                    RemoteAction.HOME -> onExitFullscreen()
                 }
-                Key.Menu -> { optionsOpen = true; true }
-                Key.DirectionUp, Key.ChannelUp -> { zapper.next(); true }
-                Key.ChannelDown -> { zapper.previous(); true }
-                // Bas : le panneau avec ses tuiles (guide, historique, chaînes récentes), comme dans les lecteurs IPTV habituels.
-                Key.DirectionDown -> { tilesOpen = true; true }
-                Key.DirectionCenter, Key.Enter -> { android.util.Log.i("TITI", "lecteur : OK → liste des chaînes"); listOpen = true; true }
-                Key.Guide -> { android.util.Log.i("TITI", "lecteur : ${e.key} → guide"); guideOpen = programsOf != null; true }
-                Key.Info -> { infoVisible = !infoVisible; true }
-                else -> digitOf(e.key)?.let { zapper.digit(it); true } ?: false
+            }
+            val repeat = e.nativeKeyEvent.repeatCount
+            when {
+                long == null && e.type == KeyEventType.KeyDown -> { perform(key); true }
+                long == null -> true
+                e.type == KeyEventType.KeyDown && repeat == 0 -> { pendingKey = key; true }
+                e.type == KeyEventType.KeyDown && repeat >= 1 && pendingKey == key -> { pendingKey = null; perform(long); true }
+                e.type == KeyEventType.KeyUp && pendingKey == key -> { pendingKey = null; perform(key); true }
+                else -> true
             }
         },
     ) {
@@ -197,6 +228,38 @@ fun PlayerScreen(
     }
 }
 
+/** Touche de la télécommande (réglable) correspondant à une touche reçue, ou null. */
+private fun remoteKeyOf(key: Key): com.titi.core.player.RemoteKey? = when (key) {
+    Key.DirectionUp -> com.titi.core.player.RemoteKey.UP
+    Key.DirectionDown -> com.titi.core.player.RemoteKey.DOWN
+    Key.DirectionLeft -> com.titi.core.player.RemoteKey.LEFT
+    Key.DirectionRight -> com.titi.core.player.RemoteKey.RIGHT
+    Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> com.titi.core.player.RemoteKey.OK
+    Key.Menu -> com.titi.core.player.RemoteKey.MENU
+    Key.Info -> com.titi.core.player.RemoteKey.INFO
+    Key.Guide -> com.titi.core.player.RemoteKey.GUIDE
+    Key.ChannelUp, Key.PageUp -> com.titi.core.player.RemoteKey.CH_UP
+    Key.ChannelDown, Key.PageDown -> com.titi.core.player.RemoteKey.CH_DOWN
+    Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> com.titi.core.player.RemoteKey.PLAY_PAUSE
+    Key.MediaStop -> com.titi.core.player.RemoteKey.STOP
+    Key.MediaFastForward -> com.titi.core.player.RemoteKey.FF
+    Key.MediaRewind -> com.titi.core.player.RemoteKey.RW
+    Key.MediaRecord -> com.titi.core.player.RemoteKey.RECORD
+    Key.ProgramRed -> com.titi.core.player.RemoteKey.RED
+    Key.ProgramGreen -> com.titi.core.player.RemoteKey.GREEN
+    Key.ProgramYellow -> com.titi.core.player.RemoteKey.YELLOW
+    Key.ProgramBlue -> com.titi.core.player.RemoteKey.BLUE
+    else -> null
+}
+
+/** Variante « appui long » d'une touche, s'il y en a une. */
+private fun longVariant(k: com.titi.core.player.RemoteKey): com.titi.core.player.RemoteKey? = when (k) {
+    com.titi.core.player.RemoteKey.OK -> com.titi.core.player.RemoteKey.OK_LONG
+    com.titi.core.player.RemoteKey.MENU -> com.titi.core.player.RemoteKey.MENU_LONG
+    com.titi.core.player.RemoteKey.PLAY_PAUSE -> com.titi.core.player.RemoteKey.PLAY_PAUSE_LONG
+    else -> null
+}
+
 private fun digitOf(key: Key): Int? = listOf(Key.Zero, Key.One, Key.Two, Key.Three, Key.Four, Key.Five, Key.Six, Key.Seven, Key.Eight, Key.Nine)
     .indexOf(key).takeIf { it >= 0 }
 
@@ -216,7 +279,7 @@ private fun Guide(
         modifier = Modifier.fillMaxSize().testTag("guide"),
         factory = { ctx ->
             com.titi.feature.epg.EpgGridView(ctx).apply {
-                rows = channels.map { com.titi.feature.epg.EpgRow("${it.number ?: it.position + 1}", it.name) }
+                rows = channels.map { com.titi.feature.epg.EpgRow(if (TitiColors.showNumbers) "${it.number ?: it.position + 1}" else "", it.name) }
                 this.programsOf = programsOf(currentRow) { postInvalidate() }
                 this.onPick = { row, cell -> onPick(row, cell) }
                 onBack = onClose

@@ -10,6 +10,10 @@ interface LibraryDao {
 
     @Upsert suspend fun addFavorite(favorite: FavoriteEntity)
 
+    // Sauvegarde et restauration : toutes les lignes, telles quelles.
+    @Query("SELECT * FROM favorites") suspend fun allFavorites(): List<FavoriteEntity>
+    @Query("SELECT * FROM custom_group_members") suspend fun allMembers(): List<CustomGroupMemberEntity>
+
     @Query("DELETE FROM favorites WHERE playlistId = :playlistId AND channelName = :channelName")
     suspend fun removeFavorite(playlistId: String, channelName: String)
 

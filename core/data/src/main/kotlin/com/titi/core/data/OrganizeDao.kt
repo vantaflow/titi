@@ -13,6 +13,10 @@ interface OrganizeDao {
 
     @Upsert suspend fun upsertChannelPref(pref: ChannelPrefEntity)
 
+    // Sauvegarde et restauration : toutes les lignes, telles quelles.
+    @Query("SELECT * FROM channel_prefs") suspend fun allChannelPrefs(): List<ChannelPrefEntity>
+    @Query("SELECT * FROM group_prefs") suspend fun allGroupPrefs(): List<GroupPrefEntity>
+
     @Query("SELECT * FROM group_prefs WHERE playlistId = :playlistId") suspend fun groupPrefs(playlistId: String): List<GroupPrefEntity>
 
     @Query("SELECT * FROM group_prefs WHERE playlistId = :playlistId AND groupName = :name")
