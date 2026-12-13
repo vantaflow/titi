@@ -212,6 +212,7 @@ private fun InfoPanel(
                     Text("${clock(program.start)} – ${clock(program.end)}", color = TitiColors.TextMuted, fontSize = 14.sp)
                     MiniProgress(program)
                     Text(remaining(program), color = TitiColors.TextMuted, fontSize = 14.sp)
+                    qualityOf(channel.name)?.let { Badge(it) }
                     Text(channel.name, color = TitiColors.TextMuted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             } else {
@@ -270,6 +271,22 @@ private fun Tile(label: String, modifier: Modifier, onClick: () -> Unit) = andro
         Text(label, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
+
+/** Qualité annoncée dans le nom de la chaîne (« 4K », « UHD », « FHD », « HD »), ou null. */
+private fun qualityOf(name: String): String? {
+    val n = java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFKC).uppercase()
+    return listOf("8K", "4K", "UHD", "FHD", "HD").firstOrNull { Regex("\\b$it\\b").containsMatchIn(n) }
+}
+
+/** Petit badge encadré (qualité de l'image). */
+@Composable
+private fun Badge(label: String) = Text(
+    label,
+    color = TitiColors.TextSoft,
+    fontSize = 11.sp,
+    fontWeight = FontWeight.SemiBold,
+    modifier = Modifier.background(TitiColors.SurfaceHigh, RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
+)
 
 private fun fractionOf(p: com.titi.feature.epg.EpgCell): Float =
     ((System.currentTimeMillis() - p.start).toFloat() / (p.end - p.start).coerceAtLeast(1)).coerceIn(0f, 1f)
@@ -382,9 +399,11 @@ private fun ListItem(text: String, highlighted: Boolean, modifier: Modifier, onC
 
 @Composable
 private fun ChannelRow(c: ChannelEntity, isCurrent: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    // Ligne choisie : son nom défile en entier s'il est trop long.
+    var focused by remember { mutableStateOf(false) }
     androidx.tv.material3.Surface(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth().padding(horizontal = 9.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = 9.dp).onFocusChanged { focused = it.hasFocus },
         shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(RoundedCornerShape(8.dp)),
         // Pas d'agrandissement au focus : la ligne sortirait de la liste (le numéro touchait le bord de l'écran).
         scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = 1f),

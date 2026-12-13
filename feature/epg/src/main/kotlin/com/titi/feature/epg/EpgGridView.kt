@@ -37,6 +37,8 @@ class EpgGridView(context: Context) : View(context) {
     var onExitLeft: (() -> Unit)? = null
     /** Appelé à chaque déplacement de la case visée (l'écran affiche le programme choisi en entier, en haut). */
     var onFocusMoved: (row: Int, cell: EpgCell?) -> Unit = { _, _ -> }
+    /** Logo d'une ligne (chargé à part), ou null tant qu'il n'est pas arrivé. */
+    var logoOf: (row: Int) -> android.graphics.Bitmap? = { null }
     /** Ligne de la chaîne en cours de lecture (marquée d'un ▶), ou -1. */
     var playingRow: Int = -1
         set(value) { field = value; invalidate() }
@@ -72,6 +74,8 @@ class EpgGridView(context: Context) : View(context) {
     private val playingText = TextPaint(text).apply { color = Color.parseColor("#4A90E2") }
     private val dateText = TextPaint(text).apply { color = Color.parseColor("#4A90E2"); textSize = 13 * density }
     private val rect = RectF()
+    private val logoRect = RectF()
+    private val logoPaint = Paint(Paint.FILTER_BITMAP_FLAG)
 
     init {
         isFocusable = true
@@ -154,8 +158,20 @@ class EpgGridView(context: Context) : View(context) {
             canvas.drawRoundRect(rect, 6 * density, 6 * density, focusRowPaint)
         }
         val playing = row == playingRow
-        canvas.drawText(r.number, 12 * density, top + layout.rowHeight * 0.62f, if (playing) playingText else muted)
-        canvas.drawText(ellipsize(r.name, if (playing) playingText else text, channelColumn - 76 * density), 52 * density, top + layout.rowHeight * 0.62f, if (playing) playingText else text)
+        canvas.drawText(r.number, 8 * density, top + layout.rowHeight * 0.62f, if (playing) playingText else muted)
+        // Logo de la chaîne dans une petite case (gardant ses proportions), puis le nom.
+        logoOf(row)?.let { bmp ->
+            val boxW = 40 * density
+            val boxH = layout.rowHeight - 10 * density
+            val scale = minOf(boxW / bmp.width, boxH / bmp.height)
+            val w = bmp.width * scale
+            val h = bmp.height * scale
+            val left = 44 * density + (boxW - w) / 2
+            val t = top + (layout.rowHeight - 2 * density - h) / 2
+            logoRect.set(left, t, left + w, t + h)
+            canvas.drawBitmap(bmp, null, logoRect, logoPaint)
+        }
+        canvas.drawText(ellipsize(r.name, if (playing) playingText else text, channelColumn - 112 * density), 90 * density, top + layout.rowHeight * 0.62f, if (playing) playingText else text)
         if (playing) canvas.drawText("▶", channelColumn - 20 * density, top + layout.rowHeight * 0.62f, playingText)
         val nowMs = now()
         val cells = programsOf(row)

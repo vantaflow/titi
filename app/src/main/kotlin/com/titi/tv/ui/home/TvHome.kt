@@ -223,6 +223,7 @@ private fun GuideGrid(
     val accent = TitiColors.Accent
     val focus = remember { FocusRequester() }
     LaunchedEffect(channels) { focus.requestFocus() }
+    val context = androidx.compose.ui.platform.LocalContext.current
     AndroidView(
         modifier = modifier.fillMaxWidth().focusRequester(focus).testTag("home-guide"),
         factory = { ctx -> EpgGridView(ctx) },
@@ -233,6 +234,8 @@ private fun GuideGrid(
                 view.tag = channels
                 view.rows = channels.map { EpgRow("${it.number ?: it.position + 1}", it.name) }
                 view.programsOf = programsOf(channels) { view.postInvalidate() }
+                val logos = com.titi.tv.app.LogoCache(context) { view.postInvalidate() }
+                view.logoOf = { row -> logos.logoOf(channels.getOrNull(row)?.logo) }
                 view.onPick = { row, _ -> channels.getOrNull(row)?.let(onWatch) }
                 view.onBack = onBack
                 view.onExitLeft = onExitLeft
