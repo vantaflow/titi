@@ -24,7 +24,7 @@ les décisions de réalisation.
 - D-7 : Réseau OkHttp (cache disque pour logos, `Coil` pour les images).
 - D-8 : Enregistrement = copie du flux en tâche de premier plan (`ForegroundService`), planifié par `AlarmManager.setExactAndAllowWhileIdle` ; SMB via `smbj` (lot final).
 - D-9 : Préférences par DataStore ; sauvegarde = export JSON (préférences + favoris + groupes + positions) chiffré par mot de passe optionnel.
-- D-10 : **Compilation et tests sur GitHub Actions** (dépôt privé), jamais sur le Mac (chargeur 30 W) ; tests JVM (JUnit5 + Robolectric) à chaque push, tests instrumentés sur émulateur Android TV (API 34, KVM) sur la branche principale et avant chaque release. **Corrige H-3** : consigne du propriétaire, plus de machine IA.
+- D-10 : **Compilation et tests sur GitHub Actions** (dépôt privé), jamais sur le Mac (chargeur 30 W) ; tests JVM (JUnit5 + Robolectric) à chaque push, tests instrumentés sur émulateur Android TV (API 34, KVM) à chaque release (D-28). **Corrige H-3** : consigne du propriétaire, plus de machine IA.
 - D-11 : Signature par une clé TITI générée une fois, rangée dans le coffre CSM et en secrets GitHub (`TITI_KEYSTORE_B64`, `TITI_KEYSTORE_PASSWORD`) ; release GitHub `titi-<version>.apk` puis `POST /v1/app/release` (H-4).
 - D-12 : Site `sync/` conforme au plan 1 (`docs/superpowers/plans/2026-12-13-titi-sync.md`) ; ce plan devient les stories du site.
 - D-13 : Relevé du lecteur de référence : par adb si la box redevient joignable (H-1) ; sinon, les écrans sont conçus d'après l'inventaire (spec §4) et les captures que le propriétaire voudra bien envoyer. Le chantier ne bloque pas sur ce relevé.

@@ -26,7 +26,7 @@ démarrage auto, mise à jour.
 qu'Android TV ; toute modification d'IPI.TIVI ou du Worker `billing` ; tout code, texte, nom ou visuel du lecteur de référence.
 
 ## 5. À valider en priorité
-- Formulaire de modification d'une liste : réaffiche adresse, utilisateur et lien du guide (jamais le mot de passe).
+- Formulaire de modification d'une liste : réaffiche adresse, utilisateur, MAC et lien du guide (jamais le mot de passe).
   Choix fait pour pouvoir corriger une faute ; à infirmer d'une ligne.
 - Première version utilisable au quotidien : après le lot direct + guide + groupes + replay.
 
@@ -42,7 +42,8 @@ qu'Android TV ; toute modification d'IPI.TIVI ou du Worker `billing` ; tout code
 ## 7. Critères de réussite
 1. `https://titi.ipitivi.com/` répond ; un code affiché par la télé ouvre la gestion de ses listes.
 2. Une liste saisie en ligne apparaît sur la télé sans autre action, en moins de 10 s après l'enregistrement.
-3. Aucun identifiant IPTV en clair en base, dans un journal ou dans une page (tests).
+3. Aucun identifiant IPTV en clair en base, dans un journal ou dans une page (tests) ; seule exception : le formulaire
+   de modification d'une liste réaffiche adresse, utilisateur, MAC et guide, jamais le mot de passe (§5).
 4. Chaque fonction de la spec §4 a au moins un test automatisé qui la prouve.
 5. Mesures sur la box : TITI ≤ lecteur de référence pour les 4 mesures de la spec §8. L'émulateur ne sert que de filet contre les
    régressions ; sans accès à la box, ce critère est déclaré non prouvé (conception D-20).
