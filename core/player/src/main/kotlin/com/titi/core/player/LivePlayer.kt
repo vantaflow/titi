@@ -70,6 +70,12 @@ class LivePlayer(context: Context, http: OkHttpClient, private val scope: Corout
         start(url)
     }
 
+    /** Lance un film ou un épisode à partir de `startMs` (reprise). */
+    fun playAt(url: String, startMs: Long) {
+        play(url)
+        if (startMs > 0) exo.seekTo(startMs)
+    }
+
     fun stop() {
         retryJob?.cancel()
         exo.stop()

@@ -69,6 +69,8 @@ dependencies {
     implementation(project(":core:player"))
     implementation(project(":feature:epg"))
     implementation(libs.media3.ui)
+    implementation(libs.coil.compose)
+    implementation(libs.coil.okhttp)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)

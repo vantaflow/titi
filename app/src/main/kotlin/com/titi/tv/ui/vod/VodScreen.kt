@@ -1,0 +1,219 @@
+package com.titi.tv.ui.vod
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.Surface
+import androidx.tv.material3.Text
+import coil3.compose.AsyncImage
+import com.titi.core.data.VodEntity
+import com.titi.tv.ui.theme.TitiColors
+
+/** Fiche d'un titre, chargée à la demande chez le fournisseur. `episodes` : vide pour un film. */
+data class VodDetails(val plot: String?, val cast: String?, val director: String?, val episodes: List<VodEpisode>)
+
+data class VodEpisode(val key: String, val season: Int, val number: Int, val title: String, val urlTemplate: String)
+
+/** Ce qu'on peut lancer : un film ou un épisode (adresse avec {u}/{p}), avec le titre affiché et la clé de reprise. */
+data class VodPlayable(val playlistId: String, val itemKey: String, val title: String, val urlTemplate: String)
+
+/**
+ * Films et séries : onglets en haut, catégories à gauche, affiches en grille à droite.
+ * OK sur une affiche ouvre sa fiche (résumé, acteurs, Lecture / Reprendre ; épisodes d'une série).
+ * Retour : fiche → grille → écran précédent.
+ * Tailles pensées pour l'écran d'une box Full HD (960 × 540 dp).
+ */
+@Composable
+fun VodScreen(
+    load: suspend (kind: String) -> List<VodEntity>,
+    details: suspend (VodEntity) -> VodDetails,
+    resumeAt: suspend (playlistId: String, itemKey: String) -> Long,
+    onPlay: (VodPlayable, startMs: Long) -> Unit,
+    onBack: () -> Unit,
+) {
+    var kind by remember { mutableStateOf("MOVIE") }
+    var items by remember { mutableStateOf<List<VodEntity>?>(null) }
+    var category by remember { mutableStateOf<String?>(null) }
+    var opened by remember { mutableStateOf<VodEntity?>(null) }
+    LaunchedEffect(kind) { items = null; category = null; items = load(kind) }
+
+    val categories = remember(items) { items.orEmpty().map { it.category }.distinct() }
+    val shown = remember(items, category) { items.orEmpty().filter { category == null || it.category == category } }
+
+    Box(
+        Modifier.fillMaxSize().background(TitiColors.Background)
+            .onKeyEvent { e ->
+                if (e.type != KeyEventType.KeyDown || e.key != Key.Back) return@onKeyEvent false
+                if (opened != null) opened = null else onBack()
+                true
+            },
+    ) {
+        val item = opened
+        if (item != null) {
+            DetailsPanel(item, details, resumeAt, onPlay)
+        } else {
+            Row(Modifier.fillMaxSize().padding(start = 24.dp, top = 24.dp)) {
+                Column(Modifier.fillMaxHeight().width(200.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Pill("Films", kind == "MOVIE") { kind = "MOVIE" }
+                        Pill("Séries", kind == "SERIES") { kind = "SERIES" }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.testTag("vod-categories")) {
+                        item { Line("Toutes", category == null) { category = null } }
+                        items(categories) { c -> Line(c, category == c) { category = c } }
+                    }
+                }
+                when {
+                    items == null -> Message("Chargement…")
+                    shown.isEmpty() -> Message(if (kind == "MOVIE") "Aucun film pour l'instant : ils se chargent après les chaînes." else "Aucune série pour l'instant : elles se chargent après les chaînes.")
+                    else -> LazyVerticalGrid(
+                        columns = GridCells.Adaptive(118.dp),
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp).testTag("vod-grid"),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) { items(shown, key = { it.rowId }) { v -> Poster(v) { opened = v } } }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Message(text: String) = Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.TopStart) {
+    Text(text, color = TitiColors.TextMuted, fontSize = 16.sp)
+}
+
+/** Affiche et titre d'un film ou d'une série. */
+@Composable
+private fun Poster(v: VodEntity, onClick: () -> Unit) = Column {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f),
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(8.dp)),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
+        colors = ClickableSurfaceDefaults.colors(containerColor = TitiColors.Surface, focusedContainerColor = TitiColors.Surface),
+    ) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(v.name, color = TitiColors.TextMuted, fontSize = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(8.dp))
+            if (v.poster != null) AsyncImage(model = v.poster, contentDescription = v.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
+    }
+    Text(v.name, color = TitiColors.TextSoft, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+}
+
+/** Fiche : affiche, titre, année, résumé, acteurs ; boutons Lecture / Reprendre ; épisodes pour une série. */
+@Composable
+private fun DetailsPanel(
+    v: VodEntity,
+    details: suspend (VodEntity) -> VodDetails,
+    resumeAt: suspend (String, String) -> Long,
+    onPlay: (VodPlayable, Long) -> Unit,
+) {
+    var d by remember(v) { mutableStateOf<VodDetails?>(null) }
+    var resume by remember(v) { mutableStateOf(0L) }
+    val first = remember { FocusRequester() }
+    LaunchedEffect(v) {
+        d = details(v)
+        if (v.kind == "MOVIE") resume = resumeAt(v.playlistId, v.itemId)
+        first.requestFocus()
+    }
+    Row(Modifier.fillMaxSize().padding(36.dp)) {
+        Box(Modifier.width(200.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(TitiColors.Surface)) {
+            if (v.poster != null) AsyncImage(model = v.poster, contentDescription = v.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
+        Spacer(Modifier.width(30.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(v.name, color = TitiColors.Text, fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(listOfNotNull(v.year?.toString(), v.rating?.let { "★ %.1f".format(it) }, v.category).joinToString("  ·  "), color = TitiColors.TextMuted, fontSize = 14.sp)
+            val info = d
+            if (info == null) Text("Chargement de la fiche…", color = TitiColors.TextMuted, fontSize = 14.sp)
+            info?.plot?.let { Text(it, color = TitiColors.TextSoft, fontSize = 14.sp, maxLines = 5, overflow = TextOverflow.Ellipsis) }
+            info?.cast?.let { Text("Avec : $it", color = TitiColors.TextMuted, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            info?.director?.let { Text("Réalisation : $it", color = TitiColors.TextMuted, fontSize = 13.sp, maxLines = 1) }
+            if (v.kind == "MOVIE") {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val movie = VodPlayable(v.playlistId, v.itemId, v.name, v.urlTemplate)
+                    if (resume > 0) {
+                        Pill("Reprendre", false, Modifier.focusRequester(first)) { onPlay(movie, resume) }
+                        Pill("Depuis le début", false) { onPlay(movie, 0) }
+                    } else {
+                        Pill("Lecture", false, Modifier.focusRequester(first)) { onPlay(movie, 0) }
+                    }
+                }
+            } else if (info != null) {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.testTag("episodes")) {
+                    items(info.episodes, key = { it.key }) { e ->
+                        Line("S${e.season} · E${e.number}  ${e.title}", false, if (e == info.episodes.first()) Modifier.focusRequester(first) else Modifier) {
+                            onPlay(VodPlayable(v.playlistId, e.key, "${v.name} · S${e.season}E${e.number}", e.urlTemplate), 0)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Pill(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) = Surface(
+    onClick = onClick,
+    modifier = modifier,
+    shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
+    scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
+    colors = ClickableSurfaceDefaults.colors(
+        containerColor = if (selected) TitiColors.SurfaceHigh else TitiColors.Surface, focusedContainerColor = TitiColors.Text,
+        contentColor = if (selected) TitiColors.Accent else TitiColors.TextSoft, focusedContentColor = TitiColors.Background,
+    ),
+) { Text(label, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)) }
+
+@Composable
+private fun Line(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) = Surface(
+    onClick = onClick,
+    modifier = modifier.fillMaxWidth(),
+    shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(8.dp)),
+    scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
+    colors = ClickableSurfaceDefaults.colors(
+        containerColor = Color.Transparent, focusedContainerColor = TitiColors.Text,
+        contentColor = if (selected) TitiColors.Accent else TitiColors.TextSoft, focusedContentColor = TitiColors.Background,
+    ),
+) { Text(label, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)) }

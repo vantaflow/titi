@@ -115,7 +115,13 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Écrans du lecteur : plein écran, écran principal (aperçu + guide), recherche, réglages. */
-    private enum class Mode { FULLSCREEN, HOME, SEARCH, SETTINGS }
+    private enum class Mode { FULLSCREEN, HOME, SEARCH, SETTINGS, VOD, VOD_PLAYER }
+
+    /** Film ou épisode en cours de lecture (mode VOD_PLAYER). */
+    private var playing by mutableStateOf<com.titi.tv.ui.vod.VodPlayable?>(null)
+
+    /** Vrai après un film : en revenant à la TV, la chaîne en cours doit être relancée. */
+    private var relaunchLive = false
 
     private var mode by mutableStateOf(Mode.FULLSCREEN)
 
@@ -153,6 +159,13 @@ class MainActivity : ComponentActivity() {
         val programsFor: (List<ChannelEntity>, () -> Unit) -> ((Int) -> List<com.titi.feature.epg.EpgCell>) = { list, redraw ->
             com.titi.tv.app.ProgramsCache(graph.db, lifecycleScope, list, redraw)::programsOf
         }
+        LaunchedEffect(mode) {
+            // En revenant d'un film vers la TV, la chaîne en cours est relancée.
+            if (relaunchLive && (mode == Mode.HOME || mode == Mode.FULLSCREEN)) {
+                relaunchLive = false
+                s.channels.firstOrNull { it.rowId.toString() == currentId }?.let { c -> lp.play(urls.urlOf(c, s.playlists.getValue(c.playlistId))) }
+            }
+        }
         if (mode == Mode.FULLSCREEN) {
             val guide: (Int, () -> Unit) -> ((Int) -> List<com.titi.feature.epg.EpgCell>) = { _, redraw -> programsFor(s.channels, redraw) }
             PlayerScreen(s.channels, zapper, lp, programsOf = guide, programNow = programNow, onExitFullscreen = { mode = Mode.HOME }, recents = recents) { channel ->
@@ -167,6 +180,25 @@ class MainActivity : ComponentActivity() {
                 onWatch = { channel -> zapper.select(channel.rowId.toString()); mode = Mode.FULLSCREEN },
                 onBack = { mode = Mode.HOME },
             )
+        } else if (mode == Mode.VOD) {
+            com.titi.tv.ui.vod.VodScreen(
+                load = { kind -> withContext(Dispatchers.IO) { s.playlists.keys.flatMap { id -> graph.db.vod().items(id, kind) } } },
+                details = { v -> vodDetails(graph, s, urls, v) },
+                resumeAt = { pid, key -> withContext(Dispatchers.IO) { com.titi.core.data.Vod(graph.db).resumeChoice(pid, key).second } },
+                onPlay = { item, start ->
+                    playing = item
+                    lp.playAt(urls.urlOf(item.urlTemplate, s.playlists.getValue(item.playlistId)), start)
+                    mode = Mode.VOD_PLAYER
+                },
+                onBack = { mode = Mode.HOME },
+            )
+        } else if (mode == Mode.VOD_PLAYER) {
+            com.titi.tv.ui.vod.VodPlayerScreen(lp.exo) { position, duration ->
+                playing?.let { item -> lifecycleScope.launch(Dispatchers.IO) { com.titi.core.data.Vod(graph.db).savePosition(item.playlistId, item.itemKey, position, duration) } }
+                lp.stop()
+                relaunchLive = true
+                mode = Mode.VOD
+            }
         } else if (mode == Mode.SETTINGS) {
             com.titi.tv.ui.settings.SettingsScreen(
                 siteUrl = graph.siteUrl,
@@ -187,9 +219,31 @@ class MainActivity : ComponentActivity() {
                 onBack = { mode = Mode.FULLSCREEN },
                 onSearch = { mode = Mode.SEARCH },
                 onSettings = { mode = Mode.SETTINGS },
+                onVod = { mode = Mode.VOD },
             )
         }
     }
+
+    /** Fiche d'un film ou d'une série, demandée au fournisseur (Xtream) ; vide si la liste n'est pas Xtream. */
+    private suspend fun vodDetails(graph: AppGraph, s: Screen.Player, urls: StreamUrls, v: com.titi.core.data.VodEntity): com.titi.tv.ui.vod.VodDetails =
+        withContext(Dispatchers.IO) {
+            val playlist = s.playlists[v.playlistId] ?: return@withContext com.titi.tv.ui.vod.VodDetails(null, null, null, emptyList())
+            val secret = org.json.JSONObject(String(graph.secretBox.open(playlist.sealedSecret)))
+            val base = if (playlist.kind == "XTREAM") secret.optString("url").trimEnd('/') else com.titi.tv.app.ListsLoader.xtreamOf(secret.optString("url"))?.first
+            if (base == null) return@withContext com.titi.tv.ui.vod.VodDetails(null, null, null, emptyList())
+            val client = com.titi.core.parse.XtreamClient(base, urls.credentials(playlist), graph.http)
+            runCatching {
+                if (v.kind == "MOVIE") {
+                    val d = client.movieDetails(v.itemId)
+                    com.titi.tv.ui.vod.VodDetails(d.plot, d.cast, d.director, emptyList())
+                } else {
+                    val (d, episodes) = client.seriesDetails(v.itemId)
+                    com.titi.tv.ui.vod.VodDetails(d.plot, d.cast, d.director, episodes.map { e ->
+                        com.titi.tv.ui.vod.VodEpisode(e.id, e.season, e.number, e.title, client.episodeUrlTemplate(e.id, e.extension))
+                    })
+                }
+            }.getOrElse { com.titi.tv.ui.vod.VodDetails("Fiche indisponible pour le moment.", null, null, emptyList()) }
+        }
 
     /** Recherche dans les chaînes et le guide ; chaque programme trouvé est relié à sa chaîne (par son tvg-id). */
     private suspend fun searchHits(graph: AppGraph, s: Screen.Player, text: String): com.titi.tv.ui.search.SearchHits =
