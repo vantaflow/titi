@@ -28,6 +28,11 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v5
+      # Kotlin refuse certains signes (point, point-virgule, deux-points, barres, chevrons, crochets) dans les noms de tests.
+      - name: Noms de tests valides
+        run: |
+          # shellcheck disable=SC2016 # les accents graves sont cherchés tels quels, pas exécutés
+          if grep -rnoE 'fun `[^`]*[.;:/<>\\\[\]][^`]*`' --include='*.kt' .; then echo "nom de test invalide ci-dessus" && exit 1; fi
       - name: Aucun secret dans le dépôt
         run: |
           if git ls-files | grep -E '\.(jks|keystore|p12)$'; then echo "clé de signature dans le dépôt" && exit 1; fi

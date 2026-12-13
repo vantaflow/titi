@@ -19,7 +19,7 @@ class ParentalLockTest {
         assertFalse(l.storedPin().contains("1234"))
     }
 
-    @Test fun `changer le PIN demande l'ancien ; un PIN doit avoir 4 chiffres`() {
+    @Test fun `changer le PIN demande l'ancien, un PIN doit avoir 4 chiffres`() {
         val l = lock()
         assertFalse(l.setPin("0000", "5678"))
         assertTrue(l.setPin("1234", "5678"))
