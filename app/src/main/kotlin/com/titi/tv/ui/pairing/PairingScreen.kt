@@ -49,12 +49,6 @@ fun PairingScreen(state: PairingState, siteUrl: String, onRetry: () -> Unit) {
                     is PairingState.ListsReady -> Text("Liste reçue. Chargement…", color = TitiColors.Text, fontSize = 21.sp)
                 }
             }
-            if (state is PairingState.ShowingCode) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(8.dp).background(TitiColors.Accent, CircleShape))
-                    Spacer(Modifier.width(8.dp))
-                    Text("En attente de votre liste…", color = TitiColors.TextMuted, fontSize = 12.sp)
-                }
             }
         }
     }
@@ -90,12 +84,21 @@ private fun CodeAndQr(code: String, siteUrl: String) = Row(verticalAlignment = A
                 Text("Un nouveau code s'affiche ensuite", color = TitiColors.TextMuted, fontSize = 14.sp)
             }
         }
+        WaitingLine()
     }
     Spacer(Modifier.width(72.dp))
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Qr(pairingUrl(siteUrl, code))
         Text("Scannez avec l'appareil photo", color = TitiColors.TextMuted, fontSize = 12.sp)
     }
+}
+
+/** Rappel discret que la télé attend la liste (elle la reçoit toute seule). */
+@Composable
+private fun WaitingLine() = Row(verticalAlignment = Alignment.CenterVertically) {
+    Box(Modifier.size(8.dp).background(TitiColors.Accent, CircleShape))
+    Spacer(Modifier.width(8.dp))
+    Text("En attente de votre liste…", color = TitiColors.TextMuted, fontSize = 14.sp, maxLines = 1)
 }
 
 @Composable
