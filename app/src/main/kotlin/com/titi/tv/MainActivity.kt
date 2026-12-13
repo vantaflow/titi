@@ -117,9 +117,9 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun Message(lines: List<String>) = Column(
-    Modifier.fillMaxSize().background(TitiColors.Background).padding(96.dp),
-    verticalArrangement = Arrangement.spacedBy(16.dp),
+    Modifier.fillMaxSize().background(TitiColors.Background).padding(72.dp),
+    verticalArrangement = Arrangement.spacedBy(12.dp),
 ) {
-    Text("Impossible d'afficher les chaînes", color = TitiColors.Text, fontSize = 40.sp)
-    lines.forEach { Text(it, color = TitiColors.TextSoft, fontSize = 24.sp) }
+    Text("Impossible d'afficher les chaînes", color = TitiColors.Text, fontSize = 30.sp)
+    lines.forEach { Text(it, color = TitiColors.TextSoft, fontSize = 18.sp) }
 }

@@ -49,7 +49,7 @@ import com.titi.core.player.Zapper
 import com.titi.tv.ui.theme.TitiColors
 import kotlinx.coroutines.delay
 
-/** Délai d'affichage du panneau d'infos après un changement de chaîne. */
+/** Délai d'affichage du panneau d'infos après un changement de chaîne. Tailles : écran de box Full HD = 960 × 540 dp. */
 private const val INFO_PANEL_MS = 4_000L
 
 /**
@@ -104,14 +104,14 @@ private fun digitOf(key: Key): Int? = listOf(Key.Zero, Key.One, Key.Two, Key.Thr
 /** Panneau du bas : numéro, nom et groupe de la chaîne. */
 @Composable
 private fun InfoPanel(channel: ChannelEntity, modifier: Modifier) = Row(
-    modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE60E1116)))).padding(horizontal = 64.dp, vertical = 40.dp).testTag("info"),
+    modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE60E1116)))).padding(horizontal = 48.dp, vertical = 30.dp).testTag("info"),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    Text("${channel.number ?: channel.position + 1}", color = TitiColors.Accent, fontSize = 40.sp, fontWeight = FontWeight.Bold)
-    Spacer(Modifier.width(28.dp))
+    Text("${channel.number ?: channel.position + 1}", color = TitiColors.Accent, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+    Spacer(Modifier.width(21.dp))
     Column {
-        Text(channel.name, color = TitiColors.Text, fontSize = 32.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(channel.groupName, color = TitiColors.TextMuted, fontSize = 20.sp, maxLines = 1)
+        Text(channel.name, color = TitiColors.Text, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(channel.groupName, color = TitiColors.TextMuted, fontSize = 15.sp, maxLines = 1)
     }
 }
 
@@ -124,7 +124,7 @@ private fun ChannelList(channels: List<ChannelEntity>, currentId: String?, onPic
     LaunchedEffect(Unit) { first.requestFocus() }
     LazyColumn(
         state = state,
-        modifier = Modifier.fillMaxHeight().width(560.dp).background(Color(0xF00E1116)).padding(vertical = 24.dp).testTag("channel-list")
+        modifier = Modifier.fillMaxHeight().width(380.dp).background(Color(0xF00E1116)).padding(vertical = 18.dp).testTag("channel-list")
             .onKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.Back) { onClose(); true } else false },
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -138,24 +138,24 @@ private fun ChannelList(channels: List<ChannelEntity>, currentId: String?, onPic
 private fun ChannelRow(c: ChannelEntity, isCurrent: Boolean, modifier: Modifier, onClick: () -> Unit) {
     androidx.tv.material3.Surface(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp),
-        shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(RoundedCornerShape(10.dp)),
+        modifier = modifier.fillMaxWidth().padding(horizontal = 9.dp),
+        shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(RoundedCornerShape(8.dp)),
         colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
             containerColor = Color.Transparent, focusedContainerColor = TitiColors.SurfaceHigh,
         ),
     ) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("${c.number ?: c.position + 1}", color = if (isCurrent) TitiColors.Accent else TitiColors.TextMuted, fontSize = 20.sp, modifier = Modifier.width(72.dp))
-            Text(c.name, color = TitiColors.Text, fontSize = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal)
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("${c.number ?: c.position + 1}", color = if (isCurrent) TitiColors.Accent else TitiColors.TextMuted, fontSize = 15.sp, modifier = Modifier.width(54.dp))
+            Text(c.name, color = TitiColors.Text, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal)
         }
     }
 }
 
 /** Saisie d'un numéro en cours, en haut à droite. */
 @Composable
-private fun NumberEntry(number: String) = Box(Modifier.fillMaxSize().padding(48.dp), contentAlignment = Alignment.TopEnd) {
-    Text(number, color = TitiColors.Text, fontSize = 56.sp, fontWeight = FontWeight.Bold,
-        modifier = Modifier.background(Color(0xCC0E1116), RoundedCornerShape(14.dp)).padding(horizontal = 24.dp, vertical = 8.dp).testTag("typed"))
+private fun NumberEntry(number: String) = Box(Modifier.fillMaxSize().padding(36.dp), contentAlignment = Alignment.TopEnd) {
+    Text(number, color = TitiColors.Text, fontSize = 42.sp, fontWeight = FontWeight.Bold,
+        modifier = Modifier.background(Color(0xCC0E1116), RoundedCornerShape(10.dp)).padding(horizontal = 18.dp, vertical = 6.dp).testTag("typed"))
 }
 
 /** Chargement, nouvel essai ou échec, au centre de l'écran. */
@@ -167,6 +167,6 @@ private fun StatusOverlay(status: PlaybackStatus?) {
         else -> null
     } ?: return
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text(text, color = TitiColors.Text, fontSize = 26.sp, modifier = Modifier.background(Color(0xCC0E1116), RoundedCornerShape(14.dp)).padding(24.dp))
+        Text(text, color = TitiColors.Text, fontSize = 20.sp, modifier = Modifier.background(Color(0xCC0E1116), RoundedCornerShape(10.dp)).padding(18.dp))
     }
 }

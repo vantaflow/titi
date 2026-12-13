@@ -31,27 +31,29 @@ import com.titi.core.cloud.PairingState
 import com.titi.tv.ui.theme.TitiColors
 
 /**
+ * Tailles pensées pour l'écran d'une box Full HD, qui fait 960 × 540 dp.
+ *
  * Premier lancement : comment ajouter sa liste depuis le téléphone, le code à taper, le QR code.
  * Suit la maquette « Télé : premier lancement » (canevas TITI).
  */
 @Composable
 fun PairingScreen(state: PairingState, siteUrl: String, onRetry: () -> Unit) {
-    Box(Modifier.fillMaxSize().background(TitiColors.Background).padding(horizontal = 96.dp, vertical = 64.dp)) {
+    Box(Modifier.fillMaxSize().background(TitiColors.Background).padding(horizontal = 72.dp, vertical = 48.dp)) {
         Column(Modifier.fillMaxSize()) {
             Brand()
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 when (state) {
                     is PairingState.ShowingCode -> CodeAndQr(state.code, siteUrl)
                     PairingState.Offline -> Offline(onRetry)
-                    PairingState.Starting -> Text("Connexion à ${siteHost(siteUrl)}…", color = TitiColors.TextMuted, fontSize = 22.sp)
-                    is PairingState.ListsReady -> Text("Liste reçue. Chargement…", color = TitiColors.Text, fontSize = 28.sp)
+                    PairingState.Starting -> Text("Connexion à ${siteHost(siteUrl)}…", color = TitiColors.TextMuted, fontSize = 16.sp)
+                    is PairingState.ListsReady -> Text("Liste reçue. Chargement…", color = TitiColors.Text, fontSize = 21.sp)
                 }
             }
             if (state is PairingState.ShowingCode) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(10.dp).background(TitiColors.Accent, CircleShape))
-                    Spacer(Modifier.width(10.dp))
-                    Text("En attente de votre liste…", color = TitiColors.TextMuted, fontSize = 16.sp)
+                    Box(Modifier.size(8.dp).background(TitiColors.Accent, CircleShape))
+                    Spacer(Modifier.width(8.dp))
+                    Text("En attente de votre liste…", color = TitiColors.TextMuted, fontSize = 12.sp)
                 }
             }
         }
@@ -60,56 +62,56 @@ fun PairingScreen(state: PairingState, siteUrl: String, onRetry: () -> Unit) {
 
 @Composable
 private fun Brand() = Row(verticalAlignment = Alignment.CenterVertically) {
-    Box(Modifier.size(44.dp).background(TitiColors.Accent, RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
-        Text("T", color = TitiColors.Background, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+    Box(Modifier.size(33.dp).background(TitiColors.Accent, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
+        Text("T", color = TitiColors.Background, fontSize = 18.sp, fontWeight = FontWeight.Bold)
     }
-    Spacer(Modifier.width(14.dp))
-    Text("TITI", color = TitiColors.Text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+    Spacer(Modifier.width(10.dp))
+    Text("TITI", color = TitiColors.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
 }
 
 @Composable
 private fun CodeAndQr(code: String, siteUrl: String) = Row(verticalAlignment = Alignment.CenterVertically) {
-    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(28.dp)) {
-        Text("Ajoutez votre liste depuis votre téléphone", color = TitiColors.Text, fontSize = 44.sp, fontWeight = FontWeight.Bold, lineHeight = 50.sp)
-        Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(21.dp)) {
+        Text("Ajoutez votre liste depuis votre téléphone", color = TitiColors.Text, fontSize = 33.sp, fontWeight = FontWeight.Bold, lineHeight = 38.sp)
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Step(1, "Scannez le QR code, ou allez sur ${siteHost(siteUrl)}")
             Step(2, "Tapez le code ci-dessous")
             Step(3, "Ajoutez votre liste : la télé la reçoit toute seule")
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             Text(
                 spacedCode(code),
-                modifier = Modifier.testTag("code").background(TitiColors.Surface, RoundedCornerShape(18.dp))
-                    .border(2.dp, TitiColors.Accent, RoundedCornerShape(18.dp)).padding(horizontal = 32.dp, vertical = 18.dp),
-                color = TitiColors.Text, fontSize = 64.sp, fontWeight = FontWeight.Bold, letterSpacing = 10.sp,
+                modifier = Modifier.testTag("code").background(TitiColors.Surface, RoundedCornerShape(14.dp))
+                    .border(2.dp, TitiColors.Accent, RoundedCornerShape(14.dp)).padding(horizontal = 24.dp, vertical = 14.dp),
+                color = TitiColors.Text, fontSize = 48.sp, fontWeight = FontWeight.Bold, letterSpacing = 8.sp,
             )
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Valable 10 minutes", color = TitiColors.TextMuted, fontSize = 18.sp)
-                Text("Un nouveau code s'affiche ensuite", color = TitiColors.TextMuted, fontSize = 18.sp)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Valable 10 minutes", color = TitiColors.TextMuted, fontSize = 14.sp)
+                Text("Un nouveau code s'affiche ensuite", color = TitiColors.TextMuted, fontSize = 14.sp)
             }
         }
     }
-    Spacer(Modifier.width(96.dp))
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Spacer(Modifier.width(72.dp))
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Qr(pairingUrl(siteUrl, code))
-        Text("Scannez avec l'appareil photo", color = TitiColors.TextMuted, fontSize = 16.sp)
+        Text("Scannez avec l'appareil photo", color = TitiColors.TextMuted, fontSize = 12.sp)
     }
 }
 
 @Composable
 private fun Step(number: Int, text: String) = Row(verticalAlignment = Alignment.CenterVertically) {
-    Box(Modifier.size(36.dp).background(TitiColors.SurfaceHigh, CircleShape), contentAlignment = Alignment.Center) {
-        Text("$number", color = TitiColors.Accent, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+    Box(Modifier.size(27.dp).background(TitiColors.SurfaceHigh, CircleShape), contentAlignment = Alignment.Center) {
+        Text("$number", color = TitiColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
     }
-    Spacer(Modifier.width(16.dp))
-    Text(text, color = TitiColors.TextSoft, fontSize = 22.sp)
+    Spacer(Modifier.width(12.dp))
+    Text(text, color = TitiColors.TextSoft, fontSize = 16.sp)
 }
 
 /** QR code dessiné case par case sur fond blanc. */
 @Composable
 private fun Qr(content: String) {
     val matrix = remember(content) { qrMatrix(content) }
-    Box(Modifier.size(280.dp).background(Color.White, RoundedCornerShape(20.dp)).padding(22.dp).testTag("qr")) {
+    Box(Modifier.size(210.dp).background(Color.White, RoundedCornerShape(15.dp)).padding(16.dp).testTag("qr")) {
         Canvas(Modifier.fillMaxSize()) {
             val cell = size.width / matrix.size
             for (y in matrix.indices) for (x in matrix[y].indices) {
@@ -120,9 +122,9 @@ private fun Qr(content: String) {
 }
 
 @Composable
-private fun Offline(onRetry: () -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
-    Text("Pas de connexion à Internet", color = TitiColors.Text, fontSize = 40.sp, fontWeight = FontWeight.Bold)
-    Text("Vérifiez le câble ou le Wi-Fi de la box, puis réessayez.", color = TitiColors.TextMuted, fontSize = 22.sp)
+private fun Offline(onRetry: () -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+    Text("Pas de connexion à Internet", color = TitiColors.Text, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+    Text("Vérifiez le câble ou le Wi-Fi de la box, puis réessayez.", color = TitiColors.TextMuted, fontSize = 16.sp)
     Button(onClick = onRetry, modifier = Modifier.testTag("retry")) { Text("Réessayer") }
 }
 
