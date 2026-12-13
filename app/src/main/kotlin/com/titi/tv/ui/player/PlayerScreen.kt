@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
@@ -367,15 +368,15 @@ private fun ChannelColumn(
 /** Une ligne de la colonne des groupes. */
 @Composable
 private fun ListItem(text: String, highlighted: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
     androidx.tv.material3.Surface(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth().padding(horizontal = 9.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = 9.dp).onFocusChanged { focused = it.hasFocus },
         shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(RoundedCornerShape(8.dp)),
         scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = 1f),
         colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = TitiColors.SurfaceHigh),
     ) {
-        Text(text, color = if (highlighted) TitiColors.Accent else TitiColors.Text, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp))
+        com.titi.tv.ui.home.MarqueeText(text, 16, focused, Modifier.padding(horizontal = 12.dp, vertical = 9.dp))
     }
 }
 
@@ -398,7 +399,7 @@ private fun ChannelRow(c: ChannelEntity, isCurrent: Boolean, modifier: Modifier,
             }
             Spacer(Modifier.width(10.dp))
             Text("${c.number ?: c.position + 1}", color = if (isCurrent) TitiColors.Accent else TitiColors.TextMuted, fontSize = 15.sp, modifier = Modifier.width(54.dp))
-            Text(c.name, color = TitiColors.Text, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal)
+            com.titi.tv.ui.home.MarqueeText(c.name, 16, focused)
         }
     }
 }

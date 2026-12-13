@@ -71,6 +71,8 @@ class MainActivity : ComponentActivity() {
         // devant pendant un chargement ou une pause (aucune vidéo ne joue alors).
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val graph = (application as TitiApp).graph
+        // Couleur d'accent choisie dans les réglages (bleu par défaut).
+        TitiColors.accentName = getSharedPreferences("titi-look", MODE_PRIVATE).getString("accent", "Bleu") ?: "Bleu"
         val pairing = graph.pairingFlow()
 
         lifecycleScope.launch {
@@ -124,14 +126,27 @@ class MainActivity : ComponentActivity() {
     /** Vrai après un film : en revenant à la TV, la chaîne en cours doit être relancée. */
     private var relaunchLive = false
 
-    private var mode by mutableStateOf(Mode.FULLSCREEN)
+    /** TITI s'ouvre sur l'écran principal (guide + aperçu), comme les lecteurs IPTV habituels. */
+    private var mode by mutableStateOf(Mode.HOME)
 
     @Composable
     private fun PlayerHost(s: Screen.Player, graph: AppGraph) {
         val urls = remember(s) { StreamUrls(graph.secretBox) }
         val lp = player ?: LivePlayer(this, graph.http, lifecycleScope).also { player = it }
-        val zapper = remember(s) { Zapper(s.channels.map { ZapChannel(it.rowId.toString(), it.number ?: (it.position + 1)) }, startId = null, scope = lifecycleScope) }
+        val prefs = remember { getSharedPreferences("titi-lists", MODE_PRIVATE) }
+        // Au démarrage : la dernière chaîne regardée (retrouvée par liste + nom, ce qui survit aux mises à jour).
+        val startId = remember(s) {
+            val last = prefs.getString("last_channel", null)
+            s.channels.firstOrNull { "${it.playlistId}|${it.name}" == last }?.rowId?.toString()
+        }
+        val zapper = remember(s) { Zapper(s.channels.map { ZapChannel(it.rowId.toString(), it.number ?: (it.position + 1)) }, startId = startId, scope = lifecycleScope) }
         val currentId by zapper.current.collectAsState()
+        // La chaîne en cours joue dans tous les modes TV (plein écran comme aperçu de l'écran principal).
+        LaunchedEffect(currentId) {
+            val c = s.channels.firstOrNull { it.rowId.toString() == currentId } ?: return@LaunchedEffect
+            if (mode != Mode.VOD_PLAYER) lp.play(urls.urlOf(c, s.playlists.getValue(c.playlistId)))
+            prefs.edit().putString("last_channel", "${c.playlistId}|${c.name}").apply()
+        }
         var nowOnAir by remember { mutableStateOf<com.titi.feature.epg.EpgCell?>(null) }
         val programNow: suspend (ChannelEntity) -> com.titi.feature.epg.EpgCell? = { channel ->
             withContext(Dispatchers.IO) {
@@ -174,9 +189,8 @@ class MainActivity : ComponentActivity() {
         }
         if (mode == Mode.FULLSCREEN) {
             val guide: (Int, () -> Unit) -> ((Int) -> List<com.titi.feature.epg.EpgCell>) = { _, redraw -> programsFor(s.channels, redraw) }
-            PlayerScreen(s.channels, zapper, lp, programsOf = guide, programNow = programNow, onExitFullscreen = { mode = Mode.HOME }, recents = recents) { channel ->
-                lp.play(urls.urlOf(channel, s.playlists.getValue(channel.playlistId)))
-            }
+            // La lecture est lancée par l'hôte (LaunchedEffect ci-dessus) : le lecteur n'a rien à démarrer lui-même.
+            PlayerScreen(s.channels, zapper, lp, programsOf = guide, programNow = programNow, onExitFullscreen = { mode = Mode.HOME }, recents = recents) { }
         } else if (mode == Mode.SEARCH) {
             var history by remember { mutableStateOf<List<String>>(emptyList()) }
             LaunchedEffect(Unit) { history = withContext(Dispatchers.IO) { com.titi.core.data.Search(graph.db).history() } }
@@ -212,6 +226,10 @@ class MainActivity : ComponentActivity() {
                 version = BuildConfig.VERSION_NAME,
                 newCode = { withContext(Dispatchers.IO) { graph.deviceStore.load()?.let { d -> runCatching { graph.sync.newCode(d).code }.getOrNull() } } },
                 refresh = { refreshNow(graph) },
+                onAccent = { name ->
+                    TitiColors.accentName = name
+                    getSharedPreferences("titi-look", MODE_PRIVATE).edit().putString("accent", name).apply()
+                },
                 onBack = { mode = Mode.HOME },
             )
         } else {

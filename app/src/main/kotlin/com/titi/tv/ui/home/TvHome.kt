@@ -1,6 +1,7 @@
 package com.titi.tv.ui.home
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
@@ -89,6 +91,9 @@ fun TvHome(
     val groups = remember(channels) { listOf(ALL) + channels.map { it.groupName }.distinct() }
     var group by remember { mutableStateOf(current?.groupName ?: ALL) }
     val groupsFocus = remember { FocusRequester() }
+    // Programme choisi dans le guide : affiché en entier en haut (le guide, lui, coupe les titres longs).
+    var focusedChannel by remember { mutableStateOf<ChannelEntity?>(null) }
+    var focusedProgram by remember { mutableStateOf<EpgCell?>(null) }
     val shown = remember(channels, group) { if (group == ALL) channels else channels.filter { it.groupName == group } }
 
     // Retour est géré par l'activité (BackHandler) : il marche même quand aucun élément n'a le focus.
@@ -96,9 +101,14 @@ fun TvHome(
         Rail(onSearch, onSettings, onVod)
         GroupColumn(playlistName, groups, group, groupsFocus, onPick = { group = it })
         Column(Modifier.fillMaxHeight().weight(1f).padding(start = 12.dp, top = 18.dp, end = 0.dp)) {
-            PreviewAndInfo(current, player, nowOnAir)
+            PreviewAndInfo(focusedChannel ?: current, player, if (focusedChannel != null) focusedProgram else nowOnAir)
             Spacer(Modifier.height(12.dp))
-            GuideGrid(shown, currentId, programsOf, onWatch, onBack, onExitLeft = { groupsFocus.requestFocus() }, Modifier.weight(1f))
+            GuideGrid(
+                shown, currentId, programsOf, onWatch, onBack,
+                onExitLeft = { groupsFocus.requestFocus() },
+                onFocusMoved = { channel, program -> focusedChannel = channel; focusedProgram = program },
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }
@@ -109,7 +119,7 @@ fun TvHome(
  */
 @Composable
 private fun Rail(onSearch: () -> Unit, onSettings: () -> Unit, onVod: () -> Unit) = Column(
-    Modifier.fillMaxHeight().width(56.dp).background(Color(0xFF0B0E12)).padding(vertical = 18.dp),
+    Modifier.fillMaxHeight().width(56.dp).background(TitiColors.Rail).padding(vertical = 18.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
 ) {
@@ -145,17 +155,18 @@ private fun GroupColumn(playlistName: String, groups: List<String>, selected: St
             modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp))
         LazyColumn(state = state, modifier = Modifier.fillMaxHeight().testTag("home-groups"), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             itemsIndexed(groups) { _, g ->
+                var focused by remember { mutableStateOf(false) }
                 Surface(
                     onClick = { onPick(g) },
                     // Le groupe affiché reçoit le focus quand on arrive du guide avec Gauche.
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).then(if (g == selected) Modifier.focusRequester(focus) else Modifier),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).onFocusChanged { focused = it.hasFocus }
+                        .then(if (g == selected) Modifier.focusRequester(focus) else Modifier),
                     shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(8.dp)),
                     scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
                     colors = ClickableSurfaceDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = TitiColors.Text,
                         contentColor = if (g == selected) TitiColors.Accent else TitiColors.TextSoft, focusedContentColor = TitiColors.Background),
                 ) {
-                    Text(if (g == ALL) "Toutes les chaînes" else g, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                    MarqueeText(if (g == ALL) "Toutes les chaînes" else g, 13, focused, Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
                 }
             }
         }
@@ -206,14 +217,18 @@ private fun GuideGrid(
     onWatch: (ChannelEntity) -> Unit,
     onBack: () -> Unit,
     onExitLeft: () -> Unit,
+    onFocusMoved: (ChannelEntity?, EpgCell?) -> Unit,
     modifier: Modifier,
 ) {
+    val accent = TitiColors.Accent
     val focus = remember { FocusRequester() }
     LaunchedEffect(channels) { focus.requestFocus() }
     AndroidView(
         modifier = modifier.fillMaxWidth().focusRequester(focus).testTag("home-guide"),
         factory = { ctx -> EpgGridView(ctx) },
         update = { view ->
+            view.accentColor = android.graphics.Color.argb((accent.alpha * 255).toInt(), (accent.red * 255).toInt(), (accent.green * 255).toInt(), (accent.blue * 255).toInt())
+            view.playingRow = channels.indexOfFirst { it.rowId.toString() == currentId }
             if (view.tag !== channels) {
                 view.tag = channels
                 view.rows = channels.map { EpgRow("${it.number ?: it.position + 1}", it.name) }
@@ -221,6 +236,7 @@ private fun GuideGrid(
                 view.onPick = { row, _ -> channels.getOrNull(row)?.let(onWatch) }
                 view.onBack = onBack
                 view.onExitLeft = onExitLeft
+                view.onFocusMoved = { row, cell -> onFocusMoved(channels.getOrNull(row), cell) }
                 view.focusOn(channels.indexOfFirst { it.rowId.toString() == currentId }.coerceAtLeast(0))
             }
         },
@@ -228,3 +244,16 @@ private fun GuideGrid(
 }
 
 private fun clock(t: Long): String = java.text.SimpleDateFormat("HH:mm", java.util.Locale.FRANCE).format(java.util.Date(t))
+
+/**
+ * Texte sur une ligne : coupé par « … » au repos, et qui défile en entier quand son élément est choisi (`focused`) :
+ * rien n'est jamais illisible, même un nom très long. Le focus se lit sur l'élément (la case), pas sur le texte.
+ */
+@Composable
+fun MarqueeText(text: String, fontSize: Int, focused: Boolean, modifier: Modifier = Modifier) = Text(
+    text,
+    fontSize = fontSize.sp,
+    maxLines = 1,
+    overflow = if (focused) TextOverflow.Clip else TextOverflow.Ellipsis,
+    modifier = modifier.then(if (focused) Modifier.basicMarquee(iterations = Int.MAX_VALUE) else Modifier),
+)

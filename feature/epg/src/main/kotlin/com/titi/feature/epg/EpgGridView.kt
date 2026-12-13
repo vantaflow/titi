@@ -35,10 +35,18 @@ class EpgGridView(context: Context) : View(context) {
      * ce qui est à sa gauche (la colonne des groupes de l'écran principal). Null : Gauche recule toujours dans le temps.
      */
     var onExitLeft: (() -> Unit)? = null
+    /** Appelé à chaque déplacement de la case visée (l'écran affiche le programme choisi en entier, en haut). */
+    var onFocusMoved: (row: Int, cell: EpgCell?) -> Unit = { _, _ -> }
+    /** Ligne de la chaîne en cours de lecture (marquée d'un ▶), ou -1. */
+    var playingRow: Int = -1
+        set(value) { field = value; invalidate() }
+    /** Couleur d'accent choisie dans les réglages (case visée, barre de l'heure, ▶). */
+    var accentColor: Int = Color.parseColor("#4A90E2")
+        set(value) { field = value; focusPaint.color = value; nowPaint.color = value; playingText.color = value; invalidate() }
 
     private val density = resources.displayMetrics.density
     private val channelColumn = 200 * density
-    private val headerHeight = 40 * density
+    private val headerHeight = 34 * density
     private var layout = newLayout()
 
     /** Case visée ; au départ, la première chaîne à l'heure actuelle. */
@@ -52,15 +60,17 @@ class EpgGridView(context: Context) : View(context) {
     private var firstRow = 0
 
     // Couleurs de TITI, et pinceaux créés une seule fois.
-    private val background = Paint().apply { color = Color.parseColor("#0E1116") }
-    private val cellPaint = Paint().apply { color = Color.parseColor("#171B22") }
-    private val pastPaint = Paint().apply { color = Color.parseColor("#12161C") }
-    private val focusPaint = Paint().apply { color = Color.parseColor("#FFB000") }
-    private val nowPaint = Paint().apply { color = Color.parseColor("#FFB000"); strokeWidth = 2 * density }
-    private val focusRowPaint = Paint().apply { color = Color.parseColor("#232934") }
-    private val text = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#F2F4F7"); textSize = 14 * density }
-    private val textOnFocus = TextPaint(text).apply { color = Color.parseColor("#0E1116") }
-    private val muted = TextPaint(text).apply { color = Color.parseColor("#A9B1BD"); textSize = 13 * density }
+    private val background = Paint().apply { color = Color.parseColor("#101215") }
+    private val cellPaint = Paint().apply { color = Color.parseColor("#22262D") }
+    private val pastPaint = Paint().apply { color = Color.parseColor("#181B20") }
+    private val focusPaint = Paint().apply { color = Color.parseColor("#4A90E2") }
+    private val nowPaint = Paint().apply { color = Color.parseColor("#4A90E2"); strokeWidth = 2 * density }
+    private val focusRowPaint = Paint().apply { color = Color.parseColor("#262A31") }
+    private val text = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#F2F4F7"); textSize = 13 * density }
+    private val textOnFocus = TextPaint(text).apply { color = Color.WHITE }
+    private val muted = TextPaint(text).apply { color = Color.parseColor("#9AA3AF"); textSize = 12 * density }
+    private val playingText = TextPaint(text).apply { color = Color.parseColor("#4A90E2") }
+    private val dateText = TextPaint(text).apply { color = Color.parseColor("#4A90E2"); textSize = 13 * density }
     private val rect = RectF()
 
     init {
@@ -68,7 +78,7 @@ class EpgGridView(context: Context) : View(context) {
         isFocusableInTouchMode = true
     }
 
-    private fun newLayout() = EpgLayout(pixelsPerMinute = 5 * density, rowHeight = 42 * density, programsOf = programsOf)
+    private fun newLayout() = EpgLayout(pixelsPerMinute = 5 * density, rowHeight = 34 * density, programsOf = programsOf)
 
     /** Place la case visée sur une chaîne, à l'heure actuelle (ouverture du guide depuis le lecteur). */
     fun focusOn(row: Int) {
@@ -76,6 +86,7 @@ class EpgGridView(context: Context) : View(context) {
         focus = EpgFocus(row.coerceIn(0, (rows.size - 1).coerceAtLeast(0)), t)
         origin = alignToHalfHour(t)
         firstRow = (focus.row - visibleRows() / 2).coerceAtLeast(0)
+        post { onFocusMoved(focus.row, layout.cellAt(focus.row, focus.time)) }
         invalidate()
     }
 
@@ -98,6 +109,7 @@ class EpgGridView(context: Context) : View(context) {
         }
         focus = layout.move(focus, move, rows.size)
         keepFocusVisible()
+        onFocusMoved(focus.row, layout.cellAt(focus.row, focus.time))
         invalidate()
         return true
     }
@@ -124,6 +136,8 @@ class EpgGridView(context: Context) : View(context) {
     }
 
     private fun drawTimeHeader(canvas: Canvas) {
+        // Date et heure actuelles au-dessus de la colonne des chaînes (« sam. 13 déc., 19:52 »).
+        canvas.drawText(android.text.format.DateFormat.format("EEE d MMM, HH:mm", now()).toString(), 12 * density, headerHeight * 0.65f, dateText)
         var t = origin
         while (layout.xOf(t, origin) < width - channelColumn) {
             canvas.drawText(clock(t), channelColumn + layout.xOf(t, origin) + 6 * density, headerHeight * 0.65f, muted)
@@ -139,8 +153,10 @@ class EpgGridView(context: Context) : View(context) {
             rect.set(0f, top, channelColumn - 4 * density, bottom)
             canvas.drawRoundRect(rect, 6 * density, 6 * density, focusRowPaint)
         }
-        canvas.drawText(r.number, 12 * density, top + layout.rowHeight * 0.6f, muted)
-        canvas.drawText(ellipsize(r.name, text, channelColumn - 64 * density), 56 * density, top + layout.rowHeight * 0.6f, text)
+        val playing = row == playingRow
+        canvas.drawText(r.number, 12 * density, top + layout.rowHeight * 0.62f, if (playing) playingText else muted)
+        canvas.drawText(ellipsize(r.name, if (playing) playingText else text, channelColumn - 76 * density), 52 * density, top + layout.rowHeight * 0.62f, if (playing) playingText else text)
+        if (playing) canvas.drawText("▶", channelColumn - 20 * density, top + layout.rowHeight * 0.62f, playingText)
         val nowMs = now()
         val cells = programsOf(row)
         // Chaîne visée sans programme à l'heure visée : une case vide « Pas d'information » montre où l'on est.
@@ -148,7 +164,7 @@ class EpgGridView(context: Context) : View(context) {
             val left = channelColumn + layout.xOf(focus.time - focus.time % (30 * 60_000L), origin)
             rect.set(maxOf(left, channelColumn) + 1 * density, top, minOf(left + 30 * layout.pixelsPerMinute, width.toFloat()) - 1 * density, bottom)
             canvas.drawRoundRect(rect, 6 * density, 6 * density, focusPaint)
-            canvas.drawText(ellipsize("Pas d'information", textOnFocus, rect.width() - 16 * density), rect.left + 8 * density, top + layout.rowHeight * 0.6f, textOnFocus)
+            canvas.drawText(ellipsize("Pas d'information", textOnFocus, rect.width() - 16 * density), rect.left + 8 * density, top + layout.rowHeight * 0.62f, textOnFocus)
         }
         for (cell in cells) {
             val left = channelColumn + layout.xOf(cell.start, origin)
@@ -158,7 +174,7 @@ class EpgGridView(context: Context) : View(context) {
             rect.set(maxOf(left, channelColumn) + 1 * density, top, right - 1 * density, bottom)
             canvas.drawRoundRect(rect, 6 * density, 6 * density, if (focused) focusPaint else if (cell.end <= nowMs) pastPaint else cellPaint)
             val paint = if (focused) textOnFocus else if (cell.end <= nowMs) muted else text
-            canvas.drawText(ellipsize(cell.title, paint, rect.width() - 16 * density), rect.left + 8 * density, top + layout.rowHeight * 0.6f, paint)
+            canvas.drawText(ellipsize(cell.title, paint, rect.width() - 16 * density), rect.left + 8 * density, top + layout.rowHeight * 0.62f, paint)
         }
     }
 
