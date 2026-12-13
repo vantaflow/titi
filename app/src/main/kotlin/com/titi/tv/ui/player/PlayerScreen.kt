@@ -68,6 +68,8 @@ fun PlayerScreen(
     programsOf: ((Int, () -> Unit) -> ((Int) -> List<com.titi.feature.epg.EpgCell>))? = null,
     /** Programme en cours d'une chaîne (lu dans le guide), ou null s'il n'y en a pas. */
     programNow: suspend (ChannelEntity) -> com.titi.feature.epg.EpgCell? = { null },
+    /** Retour sans panneau ouvert : quitter le plein écran (vers l'écran principal). */
+    onExitFullscreen: () -> Unit = {},
     play: (ChannelEntity) -> Unit,
 ) {
     val currentId by zapper.current.collectAsState()
@@ -99,6 +101,7 @@ fun PlayerScreen(
                 Key.DirectionCenter, Key.Enter -> { android.util.Log.i("TITI", "lecteur : OK → liste des chaînes"); listOpen = true; true }
                 Key.Guide, Key.DirectionLeft -> { android.util.Log.i("TITI", "lecteur : ${e.key} → guide"); guideOpen = programsOf != null; true }
                 Key.Info -> { infoVisible = !infoVisible; true }
+                Key.Back -> { onExitFullscreen(); true }
                 else -> digitOf(e.key)?.let { zapper.digit(it); true } ?: false
             }
         },

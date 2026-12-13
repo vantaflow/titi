@@ -1,0 +1,227 @@
+package com.titi.tv.ui.home
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.Player
+import androidx.media3.ui.PlayerView
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.Icon
+import androidx.tv.material3.Surface
+import androidx.tv.material3.Text
+import com.titi.core.data.ChannelEntity
+import com.titi.feature.epg.EpgCell
+import com.titi.feature.epg.EpgGridView
+import com.titi.feature.epg.EpgRow
+import com.titi.tv.ui.theme.TitiColors
+
+/** Choix « toutes les chaînes » dans la colonne des groupes. */
+private const val ALL = ""
+
+/**
+ * Écran principal (chaînes et guide), affiché quand on quitte le plein écran avec Retour :
+ * - à gauche, une barre d'icônes (recherche, TV, films, enregistrements, ma liste, réglages) ;
+ * - puis la colonne des groupes de la liste ;
+ * - en haut à droite, l'aperçu vidéo de la chaîne en cours et son programme ;
+ * - en bas à droite, le guide en grille des chaînes du groupe choisi.
+ * OK sur une chaîne ou un programme du guide la lance en plein écran.
+ * Tailles pensées pour l'écran d'une box Full HD, qui fait 960 × 540 dp.
+ */
+@Composable
+fun TvHome(
+    playlistName: String,
+    channels: List<ChannelEntity>,
+    currentId: String?,
+    player: Player?,
+    nowOnAir: EpgCell?,
+    programsOf: (List<ChannelEntity>, () -> Unit) -> ((Int) -> List<EpgCell>),
+    onWatch: (ChannelEntity) -> Unit,
+    onBack: () -> Unit,
+) {
+    val current = channels.firstOrNull { it.rowId.toString() == currentId }
+    val groups = remember(channels) { listOf(ALL) + channels.map { it.groupName }.distinct() }
+    var group by remember { mutableStateOf(current?.groupName ?: ALL) }
+    val shown = remember(channels, group) { if (group == ALL) channels else channels.filter { it.groupName == group } }
+
+    Row(
+        Modifier.fillMaxSize().background(TitiColors.Background).onKeyEvent { e ->
+            if (e.type == KeyEventType.KeyDown && e.key == Key.Back) { onBack(); true } else false
+        },
+    ) {
+        Rail()
+        GroupColumn(playlistName, groups, group, onPick = { group = it })
+        Column(Modifier.fillMaxHeight().weight(1f).padding(start = 12.dp, top = 18.dp, end = 0.dp)) {
+            PreviewAndInfo(current, player, nowOnAir)
+            Spacer(Modifier.height(12.dp))
+            GuideGrid(shown, currentId, programsOf, onWatch, onBack, Modifier.weight(1f))
+        }
+    }
+}
+
+/** Barre d'icônes : chaque destination a son icône ; la TV est la destination en cours. */
+@Composable
+private fun Rail() = Column(
+    Modifier.fillMaxHeight().width(56.dp).background(Color(0xFF0B0E12)).padding(vertical = 18.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+) {
+    RailIcon(Icons.Filled.Search, "Recherche", selected = false)
+    RailIcon(Icons.Filled.Home, "TV", selected = true)
+    RailIcon(Icons.Filled.PlayArrow, "Films et séries", selected = false)
+    RailIcon(Icons.Filled.DateRange, "Enregistrements", selected = false)
+    RailIcon(Icons.Filled.Star, "Ma liste", selected = false)
+    Spacer(Modifier.height(24.dp))
+    RailIcon(Icons.Filled.Settings, "Réglages", selected = false)
+}
+
+@Composable
+private fun RailIcon(icon: ImageVector, label: String, selected: Boolean) = Surface(
+    onClick = {},
+    modifier = Modifier.size(40.dp),
+    shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(10.dp)),
+    scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
+    colors = ClickableSurfaceDefaults.colors(
+        containerColor = if (selected) TitiColors.SurfaceHigh else Color.Transparent,
+        focusedContainerColor = TitiColors.Accent,
+        contentColor = if (selected) TitiColors.Accent else TitiColors.TextMuted,
+        focusedContentColor = TitiColors.Background,
+    ),
+) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Icon(icon, contentDescription = label, modifier = Modifier.size(20.dp)) }
+}
+
+/** Colonne des groupes : nom de la liste en tête, « Toutes les chaînes », puis les groupes du fournisseur. */
+@Composable
+private fun GroupColumn(playlistName: String, groups: List<String>, selected: String, onPick: (String) -> Unit) {
+    val state = rememberLazyListState(initialFirstVisibleItemIndex = (groups.indexOf(selected) - 4).coerceAtLeast(0))
+    Column(Modifier.fillMaxHeight().width(200.dp).padding(top = 18.dp)) {
+        Text(playlistName, color = TitiColors.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp))
+        LazyColumn(state = state, modifier = Modifier.fillMaxHeight().testTag("home-groups"), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            itemsIndexed(groups) { _, g ->
+                Surface(
+                    onClick = { onPick(g) },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                    shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(8.dp)),
+                    scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
+                    colors = ClickableSurfaceDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = TitiColors.Text,
+                        contentColor = if (g == selected) TitiColors.Accent else TitiColors.TextSoft, focusedContentColor = TitiColors.Background),
+                ) {
+                    Text(if (g == ALL) "Toutes les chaînes" else g, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+                }
+            }
+        }
+    }
+}
+
+/** Aperçu vidéo de la chaîne en cours, et à côté son programme (titre, horaires, avancement). */
+@Composable
+private fun PreviewAndInfo(current: ChannelEntity?, player: Player?, program: EpgCell?) = Row(Modifier.fillMaxWidth().height(150.dp)) {
+    Box(Modifier.fillMaxHeight().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).background(Color.Black)) {
+        if (player != null) {
+            AndroidView(
+                factory = { ctx -> PlayerView(ctx).apply { useController = false; this.player = player } },
+                onRelease = { it.player = null },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+    Spacer(Modifier.width(18.dp))
+    Column(Modifier.weight(1f).padding(top = 4.dp, end = 18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(program?.title ?: current?.name.orEmpty(), color = TitiColors.Text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (program != null) {
+            val remaining = ((program.end - System.currentTimeMillis()) / 60_000).coerceAtLeast(0)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("${clock(program.start)} – ${clock(program.end)}", color = TitiColors.TextMuted, fontSize = 14.sp)
+                Progress(program, Modifier.width(60.dp))
+                Text(if (remaining >= 60) "${remaining / 60} h ${remaining % 60} min" else "$remaining min", color = TitiColors.TextMuted, fontSize = 14.sp)
+            }
+        }
+        current?.let { Text("${it.number ?: it.position + 1}  ·  ${it.name}", color = TitiColors.TextMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    }
+}
+
+@Composable
+private fun Progress(program: EpgCell, modifier: Modifier) {
+    val f = ((System.currentTimeMillis() - program.start).toFloat() / (program.end - program.start).coerceAtLeast(1)).coerceIn(0f, 1f)
+    Box(modifier.height(3.dp).background(TitiColors.Border, RoundedCornerShape(2.dp))) {
+        Box(Modifier.fillMaxHeight().fillMaxWidth(f).background(TitiColors.Text, RoundedCornerShape(2.dp)))
+    }
+}
+
+/** Le guide en grille des chaînes du groupe ; il a le focus à l'ouverture de l'écran. */
+@Composable
+private fun GuideGrid(
+    channels: List<ChannelEntity>,
+    currentId: String?,
+    programsOf: (List<ChannelEntity>, () -> Unit) -> ((Int) -> List<EpgCell>),
+    onWatch: (ChannelEntity) -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier,
+) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(channels) { focus.requestFocus() }
+    AndroidView(
+        modifier = modifier.fillMaxWidth().focusRequester(focus).testTag("home-guide"),
+        factory = { ctx -> EpgGridView(ctx) },
+        update = { view ->
+            if (view.tag !== channels) {
+                view.tag = channels
+                view.rows = channels.map { EpgRow("${it.number ?: it.position + 1}", it.name) }
+                view.programsOf = programsOf(channels) { view.postInvalidate() }
+                view.onPick = { row, _ -> channels.getOrNull(row)?.let(onWatch) }
+                view.onBack = onBack
+                view.focusOn(channels.indexOfFirst { it.rowId.toString() == currentId }.coerceAtLeast(0))
+            }
+        },
+    )
+}
+
+private fun clock(t: Long): String = java.text.SimpleDateFormat("HH:mm", java.util.Locale.FRANCE).format(java.util.Date(t))

@@ -33,6 +33,7 @@ import com.titi.core.player.ZapChannel
 import com.titi.core.player.Zapper
 import com.titi.tv.app.AppGraph
 import com.titi.tv.app.StreamUrls
+import com.titi.tv.ui.home.TvHome
 import com.titi.tv.ui.pairing.PairingScreen
 import com.titi.tv.ui.player.PlayerScreen
 import com.titi.tv.ui.theme.TitiColors
@@ -113,14 +114,16 @@ class MainActivity : ComponentActivity() {
         player?.release()
     }
 
+    /** Plein écran (vrai) ou écran principal avec aperçu et guide (faux). */
+    private var fullscreen by mutableStateOf(true)
+
     @Composable
     private fun PlayerHost(s: Screen.Player, graph: AppGraph) {
-        val urls = StreamUrls(graph.secretBox)
+        val urls = remember(s) { StreamUrls(graph.secretBox) }
         val lp = player ?: LivePlayer(this, graph.http, lifecycleScope).also { player = it }
-        val zapper = Zapper(s.channels.map { ZapChannel(it.rowId.toString(), it.number ?: (it.position + 1)) }, startId = null, scope = lifecycleScope)
-        val guide: (Int, () -> Unit) -> ((Int) -> List<com.titi.feature.epg.EpgCell>) = { _, redraw ->
-            com.titi.tv.app.ProgramsCache(graph.db, lifecycleScope, s.channels, redraw)::programsOf
-        }
+        val zapper = remember(s) { Zapper(s.channels.map { ZapChannel(it.rowId.toString(), it.number ?: (it.position + 1)) }, startId = null, scope = lifecycleScope) }
+        val currentId by zapper.current.collectAsState()
+        var nowOnAir by remember { mutableStateOf<com.titi.feature.epg.EpgCell?>(null) }
         val programNow: suspend (ChannelEntity) -> com.titi.feature.epg.EpgCell? = { channel ->
             withContext(Dispatchers.IO) {
                 val epgId = graph.db.epg().overrideFor(channel.playlistId, channel.name) ?: channel.tvgId
@@ -129,7 +132,27 @@ class MainActivity : ComponentActivity() {
                     ?.let { com.titi.feature.epg.EpgCell(it.start, it.stop, it.title) }
             }
         }
-        PlayerScreen(s.channels, zapper, lp, programsOf = guide, programNow = programNow) { channel -> lp.play(urls.urlOf(channel, s.playlists.getValue(channel.playlistId))) }
+        LaunchedEffect(currentId) { nowOnAir = s.channels.firstOrNull { it.rowId.toString() == currentId }?.let { programNow(it) } }
+        val programsFor: (List<ChannelEntity>, () -> Unit) -> ((Int) -> List<com.titi.feature.epg.EpgCell>) = { list, redraw ->
+            com.titi.tv.app.ProgramsCache(graph.db, lifecycleScope, list, redraw)::programsOf
+        }
+        if (fullscreen) {
+            val guide: (Int, () -> Unit) -> ((Int) -> List<com.titi.feature.epg.EpgCell>) = { _, redraw -> programsFor(s.channels, redraw) }
+            PlayerScreen(s.channels, zapper, lp, programsOf = guide, programNow = programNow, onExitFullscreen = { fullscreen = false }) { channel ->
+                lp.play(urls.urlOf(channel, s.playlists.getValue(channel.playlistId)))
+            }
+        } else {
+            TvHome(
+                playlistName = s.playlists.values.firstOrNull()?.name ?: "TITI",
+                channels = s.channels,
+                currentId = currentId,
+                player = lp.exo,
+                nowOnAir = nowOnAir,
+                programsOf = programsFor,
+                onWatch = { channel -> zapper.select(channel.rowId.toString()); fullscreen = true },
+                onBack = { fullscreen = true },
+            )
+        }
     }
 
     /**
