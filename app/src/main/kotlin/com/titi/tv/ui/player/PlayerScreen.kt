@@ -75,6 +75,8 @@ fun PlayerScreen(
     onExitFullscreen: () -> Unit = {},
     /** Chaînes regardées récemment, la plus récente d'abord (tuiles du panneau). */
     recents: List<ChannelEntity> = emptyList(),
+    /** Replay, format d'image, minuterie, lecteur externe, favoris (voir PlayerActions). */
+    actions: PlayerActions = PlayerActions(),
     play: (ChannelEntity) -> Unit,
 ) {
     val currentId by zapper.current.collectAsState()
@@ -86,7 +88,12 @@ fun PlayerScreen(
     var nowOnAir by remember { mutableStateOf<com.titi.feature.epg.EpgCell?>(null) }
     var tilesOpen by remember { mutableStateOf(false) }
     var infoVisible by remember { mutableStateOf(true) }
+    // Panneau d'options (touche Menu ou tuile « Options ») et choix ouvert depuis ce panneau.
+    var optionsOpen by remember { mutableStateOf(false) }
+    var choice by remember { mutableStateOf<com.titi.tv.ui.common.Choice?>(null) }
     val focus = remember { FocusRequester() }
+    val replaying = actions.replayStart != null
+    val hasReplay = current != null && actions.canReplay(current, System.currentTimeMillis() - 60_000)
 
     // Chaque changement de chaîne lance sa lecture et montre le panneau d'infos quelques secondes.
     LaunchedEffect(current?.rowId) {
@@ -99,30 +106,56 @@ fun PlayerScreen(
     // Retour (quel que soit le focus) : ferme d'abord un panneau ouvert, sinon quitte le plein écran.
     BackHandler {
         when {
+            choice != null -> choice = null
+            optionsOpen -> optionsOpen = false
             guideOpen -> guideOpen = false
             listOpen -> listOpen = false
             tilesOpen -> tilesOpen = false
+            // En replay, Retour ramène d'abord au direct.
+            replaying -> actions.goLive()
             else -> onExitFullscreen()
         }
     }
-    LaunchedEffect(listOpen, guideOpen, tilesOpen) { if (!listOpen && !guideOpen && !tilesOpen) focus.requestFocus() }
+    val panelOpen = listOpen || guideOpen || tilesOpen || optionsOpen || choice != null
+    LaunchedEffect(panelOpen) { if (!panelOpen) focus.requestFocus() }
 
     Box(
         Modifier.fillMaxSize().background(Color.Black).focusRequester(focus).focusable().onKeyEvent { e ->
-            if (e.type != KeyEventType.KeyDown || listOpen || guideOpen || tilesOpen) return@onKeyEvent false
+            if (e.type != KeyEventType.KeyDown || panelOpen) return@onKeyEvent false
+            val rw = -actions.settings.rwStepSec * 1_000L
+            val ff = actions.settings.ffStepSec * 1_000L
             when (e.key) {
+                // Replay : RW / FF reculent et avancent ; en replay, Gauche / Droite aussi.
+                Key.MediaRewind -> { if (hasReplay) actions.seekBy(rw); true }
+                Key.MediaFastForward -> { if (replaying) actions.seekBy(ff); true }
+                Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> { player?.togglePause(); true }
+                Key.DirectionRight -> { if (replaying) actions.seekBy(ff); replaying }
+                Key.DirectionLeft -> when {
+                    replaying || (hasReplay && actions.settings.leftRewinds) -> { actions.seekBy(rw); true }
+                    else -> { guideOpen = programsOf != null; true }
+                }
+                Key.Menu -> { optionsOpen = true; true }
                 Key.DirectionUp, Key.ChannelUp -> { zapper.next(); true }
                 Key.ChannelDown -> { zapper.previous(); true }
                 // Bas : le panneau avec ses tuiles (guide, historique, chaînes récentes), comme dans les lecteurs IPTV habituels.
                 Key.DirectionDown -> { tilesOpen = true; true }
                 Key.DirectionCenter, Key.Enter -> { android.util.Log.i("TITI", "lecteur : OK → liste des chaînes"); listOpen = true; true }
-                Key.Guide, Key.DirectionLeft -> { android.util.Log.i("TITI", "lecteur : ${e.key} → guide"); guideOpen = programsOf != null; true }
+                Key.Guide -> { android.util.Log.i("TITI", "lecteur : ${e.key} → guide"); guideOpen = programsOf != null; true }
                 Key.Info -> { infoVisible = !infoVisible; true }
                 else -> digitOf(e.key)?.let { zapper.digit(it); true } ?: false
             }
         },
     ) {
-        if (player != null) AndroidView(factory = { ctx -> PlayerView(ctx).apply { useController = false; isFocusable = false; descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS; this.player = player.exo } }, modifier = Modifier.fillMaxSize())
+        if (player != null) {
+            val aspect = current?.let(actions.aspectOf) ?: com.titi.core.player.AspectMode.NORMAL
+            AndroidView(
+                factory = { ctx -> PlayerView(ctx).apply { useController = false; isFocusable = false; descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS } },
+                // `update` suit le lecteur (recréé quand les réglages changent) et le format d'image de la chaîne.
+                update = { view -> view.player = player.exo; applyAspect(view, aspect) },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        if (replaying) ReplayBadge(actions.watchedAt, Modifier.align(Alignment.TopEnd))
         StatusOverlay(status)
         typed?.let { NumberEntry(it) }
         if ((infoVisible || tilesOpen) && !listOpen && !guideOpen && current != null) {
@@ -132,6 +165,8 @@ fun PlayerScreen(
                 tiles = tilesOpen,
                 recents = recents.filter { it.rowId != current.rowId }.take(8),
                 onGuide = { tilesOpen = false; guideOpen = programsOf != null },
+                onOptions = { tilesOpen = false; optionsOpen = true },
+                onRestart = nowOnAir?.takeIf { actions.canReplay(current, it.start) }?.let { p -> { tilesOpen = false; actions.replay(current, p.start) } },
                 onHistory = { tilesOpen = false; listOpen = true },
                 onRecent = { tilesOpen = false; zapper.select(it.rowId.toString()) },
                 onClose = { tilesOpen = false },
@@ -144,10 +179,21 @@ fun PlayerScreen(
                 channels = channels,
                 currentRow = channels.indexOfFirst { it.rowId.toString() == currentId }.coerceAtLeast(0),
                 programsOf = programsOf,
-                onPick = { row -> channels.getOrNull(row)?.let { zapper.select(it.rowId.toString()) }; guideOpen = false },
+                onPick = { row, cell ->
+                    channels.getOrNull(row)?.let { c -> pickFromGuide(c, cell, actions) { zapper.select(c.rowId.toString()) } }
+                    guideOpen = false
+                },
                 onClose = { guideOpen = false },
             )
         }
+        if (optionsOpen && current != null && player != null) {
+            OptionsPanel(
+                channel = current, program = nowOnAir, exo = player.exo, actions = actions, replaying = replaying,
+                open = { choice = it }, close = { optionsOpen = false },
+                modifier = Modifier.align(Alignment.CenterEnd),
+            )
+        }
+        choice?.let { c -> com.titi.tv.ui.common.ChoicePanel(c, Modifier.align(Alignment.CenterEnd)) }
     }
 }
 
@@ -163,7 +209,7 @@ private fun Guide(
     channels: List<ChannelEntity>,
     currentRow: Int,
     programsOf: (Int, () -> Unit) -> ((Int) -> List<com.titi.feature.epg.EpgCell>),
-    onPick: (Int) -> Unit,
+    onPick: (Int, com.titi.feature.epg.EpgCell?) -> Unit,
     onClose: () -> Unit,
 ) {
     AndroidView(
@@ -172,7 +218,7 @@ private fun Guide(
             com.titi.feature.epg.EpgGridView(ctx).apply {
                 rows = channels.map { com.titi.feature.epg.EpgRow("${it.number ?: it.position + 1}", it.name) }
                 this.programsOf = programsOf(currentRow) { postInvalidate() }
-                this.onPick = { row, _ -> onPick(row) }
+                this.onPick = { row, cell -> onPick(row, cell) }
                 onBack = onClose
                 focusOn(currentRow)
                 post { requestFocus() }
@@ -198,6 +244,9 @@ private fun InfoPanel(
     onRecent: (ChannelEntity) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier,
+    onOptions: () -> Unit = {},
+    /** « Depuis le début » : seulement quand le programme en cours peut se revoir. */
+    onRestart: (() -> Unit)? = null,
 ) = Column(
     modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xF00E1116), Color(0xFA0E1116))))
         .padding(start = 40.dp, end = 40.dp, top = 48.dp, bottom = 24.dp).testTag("info")
@@ -221,7 +270,7 @@ private fun InfoPanel(
         }
     }
     if (program != null) WideProgress(program)
-    if (tiles) TilesRow(recents, onGuide, onHistory, onRecent)
+    if (tiles) TilesRow(recents, onGuide, onHistory, onRecent, onOptions, onRestart)
 }
 
 /** Case de la chaîne : son logo s'il existe, sinon son numéro en grand. */
@@ -246,12 +295,21 @@ private fun WideProgress(program: com.titi.feature.epg.EpgCell) = Box(Modifier.p
 
 /** Rangée de tuiles : Guide, Historique, puis une tuile par chaîne récente. Gauche / Droite pour choisir, OK pour lancer. */
 @Composable
-private fun TilesRow(recents: List<ChannelEntity>, onGuide: () -> Unit, onHistory: () -> Unit, onRecent: (ChannelEntity) -> Unit) {
+private fun TilesRow(
+    recents: List<ChannelEntity>,
+    onGuide: () -> Unit,
+    onHistory: () -> Unit,
+    onRecent: (ChannelEntity) -> Unit,
+    onOptions: () -> Unit,
+    onRestart: (() -> Unit)?,
+) {
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { first.requestFocus() }
     Row(Modifier.padding(top = 16.dp).testTag("tiles"), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Tile("Guide TV", Modifier.focusRequester(first), onGuide)
         Tile("Historique", Modifier, onHistory)
+        onRestart?.let { Tile("Depuis le début", Modifier, it) }
+        Tile("Options", Modifier, onOptions)
         recents.forEach { c -> Tile("${c.number ?: c.position + 1}  ${c.name}", Modifier, { onRecent(c) }) }
     }
 }

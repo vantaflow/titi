@@ -82,6 +82,8 @@ fun TvHome(
     nowOnAir: EpgCell?,
     programsOf: (List<ChannelEntity>, () -> Unit) -> ((Int) -> List<EpgCell>),
     onWatch: (ChannelEntity) -> Unit,
+    /** Choix d'un programme dans le guide : replay s'il est passé et revoyable, sinon la chaîne en direct. */
+    onPickProgram: (ChannelEntity, EpgCell?) -> Unit = { c, _ -> onWatch(c) },
     onBack: () -> Unit,
     onSearch: () -> Unit,
     onSettings: () -> Unit,
@@ -104,7 +106,7 @@ fun TvHome(
             PreviewAndInfo(focusedChannel ?: current, player, if (focusedChannel != null) focusedProgram else nowOnAir)
             Spacer(Modifier.height(12.dp))
             GuideGrid(
-                shown, currentId, programsOf, onWatch, onBack,
+                shown, currentId, programsOf, onPickProgram, onBack,
                 onExitLeft = { groupsFocus.requestFocus() },
                 onFocusMoved = { channel, program -> focusedChannel = channel; focusedProgram = program },
                 modifier = Modifier.weight(1f),
@@ -182,7 +184,9 @@ private fun PreviewAndInfo(current: ChannelEntity?, player: Player?, program: Ep
     Box(Modifier.fillMaxHeight().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).background(Color.Black)) {
         if (player != null) {
             AndroidView(
-                factory = { ctx -> PlayerView(ctx).apply { useController = false; isFocusable = false; descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS; this.player = player } },
+                factory = { ctx -> PlayerView(ctx).apply { useController = false; isFocusable = false; descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS } },
+                // Le lecteur peut être recréé (réglages de lecture) : la vue suit toujours le lecteur en cours.
+                update = { it.player = player },
                 onRelease = { it.player = null },
                 modifier = Modifier.fillMaxSize(),
             )
@@ -221,7 +225,7 @@ private fun GuideGrid(
     channels: List<ChannelEntity>,
     currentId: String?,
     programsOf: (List<ChannelEntity>, () -> Unit) -> ((Int) -> List<EpgCell>),
-    onWatch: (ChannelEntity) -> Unit,
+    onPick: (ChannelEntity, EpgCell?) -> Unit,
     onBack: () -> Unit,
     onExitLeft: () -> Unit,
     onFocusMoved: (ChannelEntity?, EpgCell?) -> Unit,
@@ -243,7 +247,7 @@ private fun GuideGrid(
                 view.programsOf = programsOf(channels) { view.postInvalidate() }
                 val logos = com.titi.tv.app.LogoCache(context) { view.postInvalidate() }
                 view.logoOf = { row -> logos.logoOf(channels.getOrNull(row)?.logo) }
-                view.onPick = { row, _ -> channels.getOrNull(row)?.let(onWatch) }
+                view.onPick = { row, cell -> channels.getOrNull(row)?.let { onPick(it, cell) } }
                 view.onBack = onBack
                 view.onExitLeft = onExitLeft
                 view.onFocusMoved = { row, cell -> onFocusMoved(channels.getOrNull(row), cell) }

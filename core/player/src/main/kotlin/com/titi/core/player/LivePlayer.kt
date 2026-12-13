@@ -32,16 +32,37 @@ sealed interface PlaybackStatus {
  * remis) ; en cas de panne, TITI réessaie selon RetryPolicy avant d'abandonner.
  * Tampon court au démarrage : une chaîne doit s'afficher vite quand on zappe.
  */
-class LivePlayer(context: Context, http: OkHttpClient, private val scope: CoroutineScope) {
-    val exo: ExoPlayer = ExoPlayer.Builder(context)
+class LivePlayer(
+    context: Context,
+    http: OkHttpClient,
+    private val scope: CoroutineScope,
+    /** Réglages techniques (Réglages › Lecture) : tampon, décodeurs, passthrough, tunnel, AFR. */
+    val settings: PlayerSettings = PlayerSettings(),
+) {
+    val exo: ExoPlayer = ExoPlayer.Builder(context, PlayerFactory.renderers(context, settings))
         .setMediaSourceFactory(DefaultMediaSourceFactory(OkHttpDataSource.Factory(http)))
+        .setTrackSelector(PlayerFactory.trackSelector(context, settings))
         .setLoadControl(
             DefaultLoadControl.Builder()
-                // Démarrer dès 1 s de vidéo en mémoire (zapping rapide) ; reprendre après une coupure dès 2 s.
-                .setBufferDurationsMs(15_000, 50_000, 1_000, 2_000)
+                // Tampon choisi dans les réglages : petit par défaut pour zapper vite ; reprise après coupure dès 2 s.
+                .setBufferDurationsMs(maxOf(15_000, settings.buffer.startMs * 2), settings.buffer.maxMs, settings.buffer.startMs, maxOf(2_000, settings.buffer.startMs))
                 .build(),
         )
         .build()
+        .apply {
+            // AFR « doux » de Media3 : l'image s'aligne sur la fréquence de l'écran quand c'est sans coupure.
+            videoChangeFrameRateStrategy = if (settings.afrLive || settings.afrVod) {
+                androidx.media3.common.C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS
+            } else {
+                androidx.media3.common.C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
+            }
+        }
+
+    /** Adresse en cours de lecture (pour la passer à un lecteur externe). */
+    val url: String? get() = currentUrl
+
+    /** Pause ou reprise (touche Lecture/Pause). */
+    fun togglePause() { exo.playWhenReady = !exo.playWhenReady }
 
     private val _status = MutableStateFlow<PlaybackStatus>(PlaybackStatus.Loading)
     val status: StateFlow<PlaybackStatus> = _status.asStateFlow()

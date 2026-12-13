@@ -56,6 +56,13 @@ class MainActivity : ComponentActivity() {
     /** Ce qu'affiche l'appli : rien encore (null), le lecteur, ou un message d'erreur. */
     private var screen by mutableStateOf<Screen?>(null)
     private var player: LivePlayer? = null
+    /** Augmente quand le lecteur doit être recréé (réglages de lecture changés) : l'écran se recompose avec le nouveau. */
+    private var playerGen by mutableStateOf(0)
+    /** Réglages de lecture (Réglages › Lecture), gardés dans les préférences « titi-player ». */
+    private var playerSettings by mutableStateOf(com.titi.core.player.PlayerSettings())
+    /** Minuterie de sommeil : heure d'arrêt prévue (ms), ou null. */
+    private var sleepAt by mutableStateOf<Long?>(null)
+    private var sleepJob: kotlinx.coroutines.Job? = null
 
     private sealed interface Screen {
         data object Pairing : Screen
@@ -73,6 +80,7 @@ class MainActivity : ComponentActivity() {
         val graph = (application as TitiApp).graph
         // Couleur d'accent choisie dans les réglages (bleu par défaut).
         TitiColors.accentName = getSharedPreferences("titi-look", MODE_PRIVATE).getString("accent", "Bleu") ?: "Bleu"
+        playerSettings = com.titi.core.player.PlayerSettings.decode(getSharedPreferences("titi-player", MODE_PRIVATE).getString("settings", null))
         // Écran d'ouverture choisi dans Réglages › Général.
         if (startScreen() == com.titi.tv.ui.settings.StartScreen.FULLSCREEN) mode = Mode.FULLSCREEN
         val pairing = graph.pairingFlow()
@@ -134,7 +142,8 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun PlayerHost(s: Screen.Player, graph: AppGraph) {
         val urls = remember(s) { StreamUrls(graph.secretBox) }
-        val lp = player ?: LivePlayer(this, graph.http, lifecycleScope).also { player = it }
+        @Suppress("UNUSED_VARIABLE") val gen = playerGen // relu pour recréer le lecteur quand les réglages changent
+        val lp = player ?: LivePlayer(this, graph.http, lifecycleScope, playerSettings).also { player = it; watchFrameRate(it) }
         val prefs = remember { getSharedPreferences("titi-lists", MODE_PRIVATE) }
         // Au démarrage : la dernière chaîne regardée (retrouvée par liste + nom, ce qui survit aux mises à jour).
         val startId = remember(s) {
@@ -143,12 +152,70 @@ class MainActivity : ComponentActivity() {
         }
         val zapper = remember(s) { Zapper(s.channels.map { ZapChannel(it.rowId.toString(), it.number ?: (it.position + 1)) }, startId = startId, scope = lifecycleScope) }
         val currentId by zapper.current.collectAsState()
-        // La chaîne en cours joue dans tous les modes TV (plein écran comme aperçu de l'écran principal).
-        LaunchedEffect(currentId) {
+        // Replay demandé : (chaîne, instant de départ). Il ne vaut que pour cette chaîne : zapper revient au direct.
+        var replayRequest by remember { mutableStateOf<Pair<String, Long>?>(null) }
+        // La chaîne en cours joue dans tous les modes TV (plein écran comme aperçu de l'écran principal),
+        // en direct ou en replay selon la demande.
+        LaunchedEffect(currentId, replayRequest, lp) {
             val c = s.channels.firstOrNull { it.rowId.toString() == currentId } ?: return@LaunchedEffect
-            if (mode != Mode.VOD_PLAYER) lp.play(urls.urlOf(c, s.playlists.getValue(c.playlistId)))
+            val playlist = s.playlists.getValue(c.playlistId)
+            val live = urls.urlOf(c, playlist)
+            val request = replayRequest?.takeIf { it.first == currentId }
+            if (replayRequest != null && request == null) replayRequest = null
+            if (mode != Mode.VOD_PLAYER) {
+                val url = request?.let { (_, start) ->
+                    val now = System.currentTimeMillis()
+                    com.titi.core.player.CatchupUrls.build(
+                        com.titi.core.player.CatchupRequest(c.catchupMode, live, c.catchupSource?.let { urls.urlOf(it, playlist) }, start, now, now),
+                    )
+                }
+                lp.play(url ?: live)
+            }
             prefs.edit().putString("last_channel", "${c.playlistId}|${c.name}").apply()
         }
+        val aspectPrefs = remember { getSharedPreferences("titi-aspect", MODE_PRIVATE) }
+        var aspectVersion by remember { mutableStateOf(0) }
+        var favoriteIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+        LaunchedEffect(s) { favoriteIds = withContext(Dispatchers.IO) { com.titi.core.data.Library(graph.db).favorites().map { it.rowId }.toSet() } }
+        val currentChannel = s.channels.firstOrNull { it.rowId.toString() == currentId }
+        val actions = com.titi.tv.ui.player.PlayerActions(
+            replayStart = replayRequest?.takeIf { it.first == currentId }?.second,
+            watchedAt = { replayRequest?.takeIf { it.first == currentId }?.let { it.second + lp.exo.currentPosition } ?: System.currentTimeMillis() },
+            canReplay = { c, start -> com.titi.core.player.Replay.canReplay(c.catchupMode, c.catchupDays, start, System.currentTimeMillis()) },
+            replay = { c, start -> zapper.select(c.rowId.toString()); replayRequest = c.rowId.toString() to start; mode = Mode.FULLSCREEN },
+            seekBy = { delta ->
+                currentChannel?.let { c ->
+                    val now = System.currentTimeMillis()
+                    val watched = replayRequest?.takeIf { it.first == currentId }?.let { it.second + lp.exo.currentPosition } ?: now
+                    replayRequest = com.titi.core.player.Replay.seek(watched, delta, now, c.catchupDays)?.let { currentId!! to it }
+                }
+            },
+            goLive = { replayRequest = null },
+            settings = playerSettings,
+            aspectOf = { c ->
+                aspectVersion.let { } // relu : un format changé redessine la vidéo
+                val name = aspectPrefs.getString("${c.playlistId}|${c.name}", null) ?: aspectPrefs.getString("*", null)
+                com.titi.core.player.AspectMode.entries.firstOrNull { it.name == name } ?: com.titi.core.player.AspectMode.NORMAL
+            },
+            setAspect = { c, m ->
+                aspectPrefs.edit().apply {
+                    // « Toutes les chaînes » efface les choix par chaîne.
+                    if (c == null) { clear(); putString("*", m.name) } else putString("${c.playlistId}|${c.name}", m.name)
+                }.apply()
+                aspectVersion++
+            },
+            sleepIn = { minutes -> startSleepTimer(minutes, lp) },
+            sleepLeft = { sleepAt?.let { ((it - System.currentTimeMillis()) / 60_000 + 1).toInt() } },
+            openExternal = { openExternal(lp.url) },
+            isFavorite = { it.rowId in favoriteIds },
+            toggleFavorite = { c ->
+                lifecycleScope.launch {
+                    val on = withContext(Dispatchers.IO) { com.titi.core.data.Library(graph.db).toggleFavorite(c) }
+                    favoriteIds = if (on) favoriteIds + c.rowId else favoriteIds - c.rowId
+                    toast(if (on) "Ajoutée aux favoris" else "Retirée des favoris")
+                }
+            },
+        )
         var nowOnAir by remember { mutableStateOf<com.titi.feature.epg.EpgCell?>(null) }
         val programNow: suspend (ChannelEntity) -> com.titi.feature.epg.EpgCell? = { channel ->
             withContext(Dispatchers.IO) {
@@ -192,7 +259,7 @@ class MainActivity : ComponentActivity() {
         if (mode == Mode.FULLSCREEN) {
             val guide: (Int, () -> Unit) -> ((Int) -> List<com.titi.feature.epg.EpgCell>) = { _, redraw -> programsFor(s.channels, redraw) }
             // La lecture est lancée par l'hôte (LaunchedEffect ci-dessus) : le lecteur n'a rien à démarrer lui-même.
-            PlayerScreen(s.channels, zapper, lp, programsOf = guide, programNow = programNow, onExitFullscreen = { mode = Mode.HOME }, recents = recents) { }
+            PlayerScreen(s.channels, zapper, lp, programsOf = guide, programNow = programNow, onExitFullscreen = { mode = Mode.HOME }, recents = recents, actions = actions) { }
         } else if (mode == Mode.SEARCH) {
             var history by remember { mutableStateOf<List<String>>(emptyList()) }
             LaunchedEffect(Unit) { history = withContext(Dispatchers.IO) { com.titi.core.data.Search(graph.db).history() } }
@@ -227,6 +294,13 @@ class MainActivity : ComponentActivity() {
                 siteUrl = graph.siteUrl,
                 version = BuildConfig.VERSION_NAME,
                 listSummary = "${s.playlists.size} liste(s)  ·  ${s.channels.size} chaînes",
+                player = playerSettings,
+                onPlayer = { p ->
+                    playerSettings = p
+                    getSharedPreferences("titi-player", MODE_PRIVATE).edit().putString("settings", p.encode()).apply()
+                    // Le lecteur est recréé avec les nouveaux réglages ; la chaîne repart d'elle-même.
+                    player?.release(); player = null; playerGen++
+                },
                 startScreen = startScreen(),
                 newCode = { withContext(Dispatchers.IO) { graph.deviceStore.load()?.let { d -> runCatching { graph.sync.newCode(d).code }.getOrNull() } } },
                 refresh = { refreshNow(graph) },
@@ -246,6 +320,9 @@ class MainActivity : ComponentActivity() {
                 nowOnAir = nowOnAir,
                 programsOf = programsFor,
                 onWatch = { channel -> zapper.select(channel.rowId.toString()); mode = Mode.FULLSCREEN },
+                onPickProgram = { channel, cell ->
+                    com.titi.tv.ui.player.pickFromGuide(channel, cell, actions) { zapper.select(channel.rowId.toString()); mode = Mode.FULLSCREEN }
+                },
                 onBack = { mode = Mode.FULLSCREEN },
                 onSearch = { mode = Mode.SEARCH },
                 onSettings = { mode = Mode.SETTINGS },
@@ -348,6 +425,54 @@ class MainActivity : ComponentActivity() {
             getSharedPreferences("titi-lists", MODE_PRIVATE).edit().putInt("version", v).apply()
         }
         playerScreen(graph) ?: Screen.Error(results.map { (name, r) -> "$name : ${Redact.urls(r.error ?: "aucune chaîne")}" })
+    }
+
+    private fun toast(text: String) = android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_SHORT).show()
+
+    /** Minuterie de sommeil : arrête la lecture dans `minutes` minutes (0 = annule). */
+    private fun startSleepTimer(minutes: Int, lp: LivePlayer) {
+        sleepJob?.cancel()
+        if (minutes <= 0) { sleepAt = null; toast("Minuterie arrêtée"); return }
+        sleepAt = System.currentTimeMillis() + minutes * 60_000L
+        toast("La lecture s'arrêtera dans $minutes min")
+        sleepJob = lifecycleScope.launch {
+            kotlinx.coroutines.delay(minutes * 60_000L)
+            lp.stop()
+            sleepAt = null
+            toast("Minuterie : lecture arrêtée")
+        }
+    }
+
+    /** Passe le flux en cours à un autre lecteur installé ; sans lecteur, un message le dit. */
+    private fun openExternal(url: String?) {
+        if (url == null) return
+        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(android.net.Uri.parse(url), "video/*")
+        try {
+            startActivity(intent)
+        } catch (_: android.content.ActivityNotFoundException) {
+            toast("Aucun lecteur externe installé pour ce flux")
+        }
+    }
+
+    /**
+     * Fréquence d'images automatique : quand la vidéo change, l'écran passe dans le mode dont la fréquence colle à la
+     * sienne (et la résolution si demandé). Direct ou films selon les réglages ; rien si l'écran ne le permet pas.
+     */
+    private fun watchFrameRate(lp: LivePlayer) {
+        lp.exo.addListener(object : androidx.media3.common.Player.Listener {
+            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+                val s = lp.settings
+                val wanted = if (mode == Mode.VOD_PLAYER) s.afrVod else s.afrLive
+                if (!wanted) return
+                val format = tracks.groups.firstOrNull { it.type == androidx.media3.common.C.TRACK_TYPE_VIDEO && it.isSelected }
+                    ?.let { g -> (0 until g.length).firstOrNull { g.isTrackSelected(it) }?.let(g::getTrackFormat) } ?: return
+                val display = window.decorView.display ?: return
+                val modes = display.supportedModes.map { com.titi.core.player.ScreenMode(it.modeId, it.physicalWidth, it.physicalHeight, it.refreshRate) }
+                val current = display.mode.let { com.titi.core.player.ScreenMode(it.modeId, it.physicalWidth, it.physicalHeight, it.refreshRate) }
+                val best = com.titi.core.player.DisplayModes.best(modes, current, format.frameRate, format.height, s.switchResolution, s.afr5060Only) ?: return
+                window.attributes = window.attributes.apply { preferredDisplayModeId = best.id }
+            }
+        })
     }
 
     /** Écran d'ouverture choisi dans les réglages (écran principal par défaut). */

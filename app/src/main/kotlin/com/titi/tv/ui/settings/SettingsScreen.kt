@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.runtime.Composable
@@ -42,6 +43,8 @@ import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
+import com.titi.tv.ui.common.Choice
+import com.titi.tv.ui.common.ChoicePanel
 import com.titi.tv.ui.theme.ACCENTS
 import com.titi.tv.ui.theme.TitiColors
 import kotlinx.coroutines.launch
@@ -50,10 +53,8 @@ import kotlinx.coroutines.launch
 enum class StartScreen(val label: String) { HOME("Écran principal"), FULLSCREEN("Dernière chaîne en plein écran") }
 
 /** Une ligne de réglage : titre, valeur actuelle en dessous, et ce que fait OK. */
-private class SettingRow(val title: String, val value: String?, val onClick: () -> Unit)
+internal class SettingRow(val title: String, val value: String?, val onClick: () -> Unit)
 
-/** Un choix ouvert dans le panneau de droite (ex. couleur d'accent) : options, option cochée, couleur de pastille. */
-private class Choice(val title: String, val options: List<String>, val checked: String, val dot: (String) -> Color?, val onPick: (String) -> Unit)
 
 /**
  * Réglages, présentés comme dans les lecteurs IPTV habituels :
@@ -73,8 +74,11 @@ fun SettingsScreen(
     refresh: suspend () -> String,
     onAccent: (String) -> Unit,
     onStartScreen: (StartScreen) -> Unit,
+    player: com.titi.core.player.PlayerSettings,
+    onPlayer: (com.titi.core.player.PlayerSettings) -> Unit,
     onBack: () -> Unit,
 ) {
+    var playerNow by remember { mutableStateOf(player) }
     var section by remember { mutableStateOf(0) }
     var code by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -96,6 +100,7 @@ fun SettingsScreen(
                 scope.launch { message = refresh() }
             },
         ),
+        ("Lecture" to Icons.Filled.PlayArrow) to playerRows(playerNow, { playerNow = it; onPlayer(it) }, { choice = it }),
         ("Apparence" to Icons.Filled.Star) to listOf(
             SettingRow("Couleur d'accent", TitiColors.accentName) {
                 choice = Choice("Couleur d'accent", ACCENTS.map { it.first }, TitiColors.accentName, { n -> ACCENTS.firstOrNull { it.first == n }?.second }) {
@@ -127,48 +132,16 @@ fun SettingsScreen(
         // Réglages de la rubrique
         Column(Modifier.weight(1f).fillMaxHeight().padding(vertical = 28.dp, horizontal = 28.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(sections[section].first.first, color = TitiColors.TextMuted, fontSize = 16.sp, modifier = Modifier.padding(start = 14.dp, bottom = 18.dp))
-            sections[section].second.forEach { row -> Line(row.title, row.value, null, selected = false, modifier = Modifier, onClick = row.onClick) }
-        }
-        // Panneau de choix
-        choice?.let { c -> ChoicePanel(c) }
-    }
-}
-
-@Composable
-private fun ChoicePanel(c: Choice) {
-    val focus = remember(c) { FocusRequester() }
-    LaunchedEffect(c) { focus.requestFocus() }
-    Column(Modifier.fillMaxHeight().width(360.dp).background(TitiColors.Surface).padding(vertical = 28.dp, horizontal = 14.dp)) {
-        Text(c.title, color = TitiColors.Text, fontSize = 20.sp, modifier = Modifier.padding(start = 14.dp, bottom = 18.dp))
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            itemsIndexed(c.options) { _, option ->
-                val checked = option == c.checked
-                Surface(
-                    onClick = { c.onPick(option) },
-                    modifier = Modifier.fillMaxWidth().then(if (checked) Modifier.focusRequester(focus) else Modifier),
-                    shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(10.dp)),
-                    scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
-                    colors = ClickableSurfaceDefaults.colors(
-                        containerColor = Color.Transparent, focusedContainerColor = TitiColors.Text,
-                        contentColor = TitiColors.TextSoft, focusedContentColor = TitiColors.Background,
-                    ),
-                ) {
-                    Row(Modifier.padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                        // Coche (accent) sur l'option en cours, sinon la pastille de couleur s'il y en a une.
-                        Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
-                            when {
-                                checked -> Box(Modifier.size(20.dp).background(TitiColors.Accent, CircleShape), contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
-                                }
-                                c.dot(option) != null -> Box(Modifier.size(18.dp).background(c.dot(option)!!, CircleShape))
-                            }
-                        }
-                        Spacer(Modifier.width(16.dp))
-                        Text(option, fontSize = 16.sp)
-                    }
+            // Liste défilante : une rubrique peut avoir plus de réglages que l'écran n'en montre.
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                items(sections[section].second.size) { i ->
+                    val row = sections[section].second[i]
+                    Line(row.title, row.value, null, selected = false, modifier = Modifier, onClick = row.onClick)
                 }
             }
         }
+        // Panneau de choix
+        choice?.let { c -> ChoicePanel(c) }
     }
 }
 
