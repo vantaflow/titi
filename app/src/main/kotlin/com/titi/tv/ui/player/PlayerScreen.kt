@@ -96,8 +96,8 @@ fun PlayerScreen(
             when (e.key) {
                 Key.DirectionUp, Key.ChannelUp -> { zapper.next(); true }
                 Key.DirectionDown, Key.ChannelDown -> { zapper.previous(); true }
-                Key.DirectionCenter, Key.Enter -> { listOpen = true; true }
-                Key.Guide, Key.DirectionLeft -> { guideOpen = programsOf != null; true }
+                Key.DirectionCenter, Key.Enter -> { android.util.Log.i("TITI", "lecteur : OK → liste des chaînes"); listOpen = true; true }
+                Key.Guide, Key.DirectionLeft -> { android.util.Log.i("TITI", "lecteur : ${e.key} → guide"); guideOpen = programsOf != null; true }
                 Key.Info -> { infoVisible = !infoVisible; true }
                 else -> digitOf(e.key)?.let { zapper.digit(it); true } ?: false
             }
@@ -255,7 +255,7 @@ private fun ChannelColumn(
         LazyColumn(
             state = state,
             modifier = Modifier.fillMaxHeight().testTag("channel-list").onKeyEvent { e ->
-                if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionLeft) { onOpenGroups(); true } else false
+                if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionLeft) { android.util.Log.i("TITI", "liste : Gauche → groupes"); onOpenGroups(); true } else false
             },
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {

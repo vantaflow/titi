@@ -1,6 +1,7 @@
 package com.titi.tv
 
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -45,6 +46,11 @@ import kotlinx.coroutines.withContext
  * - Sinon : écran du code télé ; à l'arrivée d'une liste, import puis lecteur.
  */
 class MainActivity : ComponentActivity() {
+    private companion object {
+        /** Étiquette des messages de diagnostic (adb logcat -s TITI). Jamais d'adresse ni d'identifiant dedans. */
+        const val TAG = "TITI"
+    }
+
     /** Ce qu'affiche l'appli : rien encore (null), le lecteur, ou un message d'erreur. */
     private var screen by mutableStateOf<Screen?>(null)
     private var player: LivePlayer? = null
@@ -134,11 +140,16 @@ class MainActivity : ComponentActivity() {
         val prefs = getSharedPreferences("titi-lists", MODE_PRIVATE)
         val device = graph.deviceStore.load() ?: return
         val remote = runCatching { graph.sync.lists(device).version }.getOrNull() ?: return
-        if (remote == prefs.getInt("version", -1)) return
-        runCatching { graph.listsLoader().loadAll(device) }.onSuccess {
-            prefs.edit().putInt("version", remote).apply()
-            playerScreen(graph)?.let { fresh -> withContext(Dispatchers.Main) { screen = fresh } }
-        }
+        val known = prefs.getInt("version", -1)
+        Log.i(TAG, "listes : version du site $remote, version chargée $known")
+        if (remote == known) return
+        runCatching { graph.listsLoader().loadAll(device) }
+            .onSuccess { results ->
+                results.forEach { (name, r) -> Log.i(TAG, "réimport « $name » : ${r.channels} chaînes${r.error?.let { e -> ", erreur : ${Redact.urls(e)}" } ?: ""}") }
+                prefs.edit().putInt("version", remote).apply()
+                playerScreen(graph)?.let { fresh -> withContext(Dispatchers.Main) { screen = fresh } }
+            }
+            .onFailure { Log.w(TAG, "réimport impossible : ${Redact.urls(it.message ?: it.javaClass.simpleName)}") }
     }
 
     /** Lecteur sur les chaînes déjà en base, ou null s'il n'y en a pas. */
