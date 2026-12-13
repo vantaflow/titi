@@ -57,10 +57,14 @@ class MainActivity : ComponentActivity() {
 
         lifecycleScope.launch {
             val existing = withContext(Dispatchers.IO) { playerScreen(graph) }
-            screen = existing ?: Screen.Pairing.also {
-                launch(Dispatchers.IO) { pairing.run() }
-                pairing.state.collect { state -> if (state is PairingState.ListsReady) screen = loadLists(graph) }
+            if (existing != null) {
+                screen = existing
+                return@launch
             }
+            // Pas encore de chaînes : on affiche le code tout de suite, puis on attend l'arrivée d'une liste.
+            screen = Screen.Pairing
+            launch(Dispatchers.IO) { pairing.run() }
+            pairing.state.collect { state -> if (state is PairingState.ListsReady) screen = loadLists(graph) }
         }
 
         setContent {
