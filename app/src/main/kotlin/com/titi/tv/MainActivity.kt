@@ -66,7 +66,10 @@ class MainActivity : ComponentActivity() {
             val existing = withContext(Dispatchers.IO) { playerScreen(graph) }
             if (existing != null) {
                 screen = existing
-                launch(Dispatchers.IO) { graph.epgLoader().loadAll() }
+                launch(Dispatchers.IO) {
+                    refreshIfChanged(graph)
+                    graph.epgLoader().loadAll()
+                }
                 return@launch
             }
             // Pas encore de chaînes : on affiche le code tout de suite, puis on attend l'arrivée d'une liste.
@@ -115,6 +118,21 @@ class MainActivity : ComponentActivity() {
         PlayerScreen(s.channels, zapper, lp, programsOf = guide) { channel -> lp.play(urls.urlOf(channel, s.playlists.getValue(channel.playlistId))) }
     }
 
+    /**
+     * Au démarrage, si les listes ont changé sur le site depuis le dernier chargement (numéro de version différent),
+     * elles sont réimportées puis le lecteur est rouvert avec les nouvelles chaînes. Sans réseau, rien ne change.
+     */
+    private suspend fun refreshIfChanged(graph: AppGraph) {
+        val prefs = getSharedPreferences("titi-lists", MODE_PRIVATE)
+        val device = graph.deviceStore.load() ?: return
+        val remote = runCatching { graph.sync.lists(device).version }.getOrNull() ?: return
+        if (remote == prefs.getInt("version", -1)) return
+        runCatching { graph.listsLoader().loadAll(device) }.onSuccess {
+            prefs.edit().putInt("version", remote).apply()
+            playerScreen(graph)?.let { fresh -> withContext(Dispatchers.Main) { screen = fresh } }
+        }
+    }
+
     /** Lecteur sur les chaînes déjà en base, ou null s'il n'y en a pas. */
     private suspend fun playerScreen(graph: AppGraph): Screen.Player? {
         val playlists = graph.db.playlists().all().filter { it.enabled }
@@ -129,6 +147,9 @@ class MainActivity : ComponentActivity() {
             graph.listsLoader().loadAll(device) { name, count -> screen = Screen.Loading(name, count) }
         }.getOrElse { e ->
             return@withContext Screen.Error(listOf("Échec du chargement : ${Redact.urls(e.message ?: "erreur")}"))
+        }
+        runCatching { graph.sync.lists(device).version }.getOrNull()?.let { v ->
+            getSharedPreferences("titi-lists", MODE_PRIVATE).edit().putInt("version", v).apply()
         }
         playerScreen(graph) ?: Screen.Error(results.map { (name, r) -> "$name : ${Redact.urls(r.error ?: "aucune chaîne")}" })
     }

@@ -52,6 +52,7 @@ class EpgGridView(context: Context) : View(context) {
     private val pastPaint = Paint().apply { color = Color.parseColor("#12161C") }
     private val focusPaint = Paint().apply { color = Color.parseColor("#FFB000") }
     private val nowPaint = Paint().apply { color = Color.parseColor("#FFB000"); strokeWidth = 2 * density }
+    private val focusRowPaint = Paint().apply { color = Color.parseColor("#232934") }
     private val text = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#F2F4F7"); textSize = 15 * density }
     private val textOnFocus = TextPaint(text).apply { color = Color.parseColor("#0E1116") }
     private val muted = TextPaint(text).apply { color = Color.parseColor("#A9B1BD"); textSize = 13 * density }
@@ -124,10 +125,23 @@ class EpgGridView(context: Context) : View(context) {
     private fun drawRow(canvas: Canvas, row: Int, top: Float) {
         val bottom = top + layout.rowHeight - 2 * density
         val r = rows[row]
+        // La chaîne visée est toujours surlignée, même quand elle n'a aucun programme dans le guide.
+        if (row == focus.row) {
+            rect.set(0f, top, channelColumn - 4 * density, bottom)
+            canvas.drawRoundRect(rect, 6 * density, 6 * density, focusRowPaint)
+        }
         canvas.drawText(r.number, 12 * density, top + layout.rowHeight * 0.6f, muted)
         canvas.drawText(ellipsize(r.name, text, channelColumn - 64 * density), 56 * density, top + layout.rowHeight * 0.6f, text)
         val nowMs = now()
-        for (cell in programsOf(row)) {
+        val cells = programsOf(row)
+        // Chaîne visée sans programme à l'heure visée : une case vide « Pas d'information » montre où l'on est.
+        if (row == focus.row && layout.cellAt(row, focus.time) == null) {
+            val left = channelColumn + layout.xOf(focus.time - focus.time % (30 * 60_000L), origin)
+            rect.set(maxOf(left, channelColumn) + 1 * density, top, minOf(left + 30 * layout.pixelsPerMinute, width.toFloat()) - 1 * density, bottom)
+            canvas.drawRoundRect(rect, 6 * density, 6 * density, focusPaint)
+            canvas.drawText(ellipsize("Pas d'information", textOnFocus, rect.width() - 16 * density), rect.left + 8 * density, top + layout.rowHeight * 0.6f, textOnFocus)
+        }
+        for (cell in cells) {
             val left = channelColumn + layout.xOf(cell.start, origin)
             val right = left + layout.widthOf(cell)
             if (right < channelColumn || left > width) continue
