@@ -7,7 +7,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.titi.core.parse.Credentials
 import kotlinx.coroutines.test.runTest
 import okio.Buffer
-import okio.BufferedSource
+import okio.ForwardingSource
+import okio.buffer
 import okio.IOException
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -77,12 +78,16 @@ class ImporterTest {
     @Test fun `mise à jour en échec - l'ancienne version reste et l'erreur est notée`() = runTest {
         newPlaylist()
         importer.importM3u("p1", m3u(3, "Ancienne"), creds, now = 1)
-        // Source qui se coupe au milieu (après 5 000 lignes, soit 2 lots déjà écrits).
+        // Source qui se coupe aux deux tiers (au moins un lot de la nouvelle version est déjà écrit).
         val data = m3u(4_500, "Cassée")
-        val broken = object : BufferedSource by data {
-            var lines = 0
-            override fun readUtf8Line(): String? = if (++lines > 5_000) throw IOException("coupure réseau") else data.readUtf8Line()
-        }
+        val limit = data.size * 2 / 3
+        val broken = object : ForwardingSource(data) {
+            var read = 0L
+            override fun read(sink: Buffer, byteCount: Long): Long {
+                if (read >= limit) throw IOException("coupure réseau")
+                return super.read(sink, minOf(byteCount, 8_192L)).also { if (it > 0) read += it }
+            }
+        }.buffer()
         val result = importer.importM3u("p1", broken, creds, now = 2)
         assertNotNull(result.error)
         assertEquals(listOf("Ancienne0", "Ancienne1", "Ancienne2"), db.channels().visible("p1").map { it.name })
