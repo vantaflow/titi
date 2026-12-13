@@ -1,0 +1,92 @@
+package com.titi.core.data
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.titi.core.parse.Credentials
+import kotlinx.coroutines.test.runTest
+import okio.Buffer
+import okio.BufferedSource
+import okio.IOException
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class ImporterTest {
+    private lateinit var db: TitiDatabase
+    private lateinit var importer: Importer
+    private val creds = Credentials("jean", "s3cr3t")
+
+    @Before fun open() {
+        db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext<Context>(), TitiDatabase::class.java)
+            .allowMainThreadQueries().build()
+        importer = Importer(db)
+    }
+
+    @After fun close() = db.close()
+
+    private suspend fun newPlaylist(id: String = "p1") =
+        db.playlists().upsert(PlaylistEntity(id = id, name = "Maison", kind = "M3U", position = 0, sealedSecret = byteArrayOf(1)))
+
+    private fun m3u(n: Int, prefix: String = "C") = Buffer().writeUtf8(buildString {
+        appendLine("#EXTM3U")
+        repeat(n) { i ->
+            appendLine("#EXTINF:-1 tvg-id=\"t$i\" group-title=\"G${i % 10}\" catchup=\"xc\" catchup-days=\"3\",$prefix$i")
+            appendLine("http://h/live/jean/s3cr3t/$i.ts")
+        }
+    })
+
+    @Test fun `import de 10 000 chaînes par lots de 2 000, sans identifiants en clair`() = runTest {
+        newPlaylist()
+        val result = importer.importM3u("p1", m3u(10_000), creds, now = 1)
+        assertEquals(10_000, result.channels)
+        assertEquals(5, result.batches)
+        val visible = db.channels().visible("p1")
+        assertEquals(10_000, visible.size)
+        assertEquals("C0", visible.first().name)
+        assertEquals("http://h/live/{u}/{p}/0.ts", visible.first().urlTemplate)
+        assertEquals("xc", visible.first().catchupMode)
+        assertEquals(3, visible.first().catchupDays)
+        assertFalse(db.channels().everything().any { "s3cr3t" in it.urlTemplate || "jean" in it.urlTemplate })
+    }
+
+    @Test fun `premier import - les premières chaînes sont visibles avant la fin`() = runTest {
+        newPlaylist()
+        // Nombre de chaînes visibles juste après le premier lot (sur 3 lots en tout).
+        var visibleAfterFirstBatch = -1
+        importer.importM3u("p1", m3u(5_000), creds, now = 1, afterBatch = {
+            if (visibleAfterFirstBatch < 0) visibleAfterFirstBatch = db.channels().visible("p1").size
+        })
+        assertEquals(2_000, visibleAfterFirstBatch)
+    }
+
+    @Test fun `mise à jour réussie - la nouvelle version remplace l'ancienne`() = runTest {
+        newPlaylist()
+        importer.importM3u("p1", m3u(3, "Ancienne"), creds, now = 1)
+        importer.importM3u("p1", m3u(2, "Nouvelle"), creds, now = 2)
+        assertEquals(listOf("Nouvelle0", "Nouvelle1"), db.channels().visible("p1").map { it.name })
+        assertEquals(2, db.channels().everything().size)
+    }
+
+    @Test fun `mise à jour en échec - l'ancienne version reste et l'erreur est notée`() = runTest {
+        newPlaylist()
+        importer.importM3u("p1", m3u(3, "Ancienne"), creds, now = 1)
+        // Source qui se coupe au milieu (après 5 000 lignes, soit 2 lots déjà écrits).
+        val data = m3u(4_500, "Cassée")
+        val broken = object : BufferedSource by data {
+            var lines = 0
+            override fun readUtf8Line(): String? = if (++lines > 5_000) throw IOException("coupure réseau") else data.readUtf8Line()
+        }
+        val result = importer.importM3u("p1", broken, creds, now = 2)
+        assertNotNull(result.error)
+        assertEquals(listOf("Ancienne0", "Ancienne1", "Ancienne2"), db.channels().visible("p1").map { it.name })
+        assertEquals(3, db.channels().everything().size)
+        assertNotNull(db.playlists().byId("p1")!!.lastError)
+    }
+}

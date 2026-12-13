@@ -22,7 +22,10 @@ data class M3uEntry(val name: String, val url: String, val attributes: Map<Strin
 object M3uParser {
     private val ATTRIBUTE = Regex("""([A-Za-z0-9_-]+)="([^"]*)"""")
 
-    fun parse(source: BufferedSource, onEntry: (M3uEntry) -> Unit) {
+    fun parse(source: BufferedSource, onEntry: (M3uEntry) -> Unit) = entries(source).forEach(onEntry)
+
+    /** Les entrées sous forme de séquence paresseuse : chaque entrée est lue au moment où on la demande. */
+    fun entries(source: BufferedSource): Sequence<M3uEntry> = sequence {
         var info: String? = null      // dernière ligne #EXTINF, en attente de son adresse
         var extGroup: String? = null  // dernier #EXTGRP
         while (true) {
@@ -33,7 +36,7 @@ object M3uParser {
                 line.startsWith("#EXTGRP:", ignoreCase = true) -> extGroup = line.substringAfter(':').trim()
                 line.startsWith("#") -> Unit // #EXTM3U, #EXTVLCOPT… : ignorés
                 else -> {
-                    onEntry(entryOf(info, extGroup, url = line))
+                    yield(entryOf(info, extGroup, url = line))
                     info = null
                     extGroup = null
                 }
