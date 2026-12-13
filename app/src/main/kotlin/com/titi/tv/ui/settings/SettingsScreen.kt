@@ -52,8 +52,7 @@ fun SettingsScreen(siteUrl: String, version: String, newCode: suspend () -> Stri
     LaunchedEffect(Unit) { first.requestFocus() }
 
     Row(
-        Modifier.fillMaxSize().background(TitiColors.Background).padding(horizontal = 40.dp, vertical = 30.dp)
-            .onKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.Back) { onBack(); true } else false },
+        Modifier.fillMaxSize().background(TitiColors.Background).padding(horizontal = 40.dp, vertical = 30.dp),
     ) {
         Column(Modifier.fillMaxHeight().width(240.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Réglages", color = TitiColors.Text, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 12.dp))

@@ -3,6 +3,7 @@ package com.titi.tv
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -158,6 +159,11 @@ class MainActivity : ComponentActivity() {
         }
         val programsFor: (List<ChannelEntity>, () -> Unit) -> ((Int) -> List<com.titi.feature.epg.EpgCell>) = { list, redraw ->
             com.titi.tv.app.ProgramsCache(graph.db, lifecycleScope, list, redraw)::programsOf
+        }
+        // Retour au niveau des écrans entiers, quel que soit le focus. Les panneaux (liste, guide, fiche…) ont leur propre
+        // BackHandler, composé après celui-ci : ils passent donc avant. TITI ne se ferme jamais par Retour (touche Accueil).
+        BackHandler(enabled = mode == Mode.HOME || mode == Mode.SEARCH || mode == Mode.SETTINGS || mode == Mode.VOD) {
+            mode = if (mode == Mode.HOME) Mode.FULLSCREEN else Mode.HOME
         }
         LaunchedEffect(mode) {
             // En revenant d'un film vers la TV, la chaîne en cours est relancée.

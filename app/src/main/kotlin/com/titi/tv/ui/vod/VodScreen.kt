@@ -1,5 +1,6 @@
 package com.titi.tv.ui.vod
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -83,14 +84,9 @@ fun VodScreen(
     LaunchedEffect(kind, category) { items = null; items = category?.let { page(kind, it, 0) } ?: emptyList() }
     val shown = items.orEmpty()
 
-    Box(
-        Modifier.fillMaxSize().background(TitiColors.Background)
-            .onKeyEvent { e ->
-                if (e.type != KeyEventType.KeyDown || e.key != Key.Back) return@onKeyEvent false
-                if (opened != null) opened = null else onBack()
-                true
-            },
-    ) {
+    // Retour : ferme la fiche ouverte, sinon revient à l'écran précédent.
+    BackHandler { if (opened != null) opened = null else onBack() }
+    Box(Modifier.fillMaxSize().background(TitiColors.Background)) {
         val item = opened
         if (item != null) {
             DetailsPanel(item, details, resumeAt, onPlay)

@@ -88,7 +88,6 @@ class EpgGridView(context: Context) : View(context) {
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
                 onPick(focus.row, layout.cellAt(focus.row, focus.time)); return true
             }
-            KeyEvent.KEYCODE_BACK -> { onBack(); return true }
             else -> return super.onKeyDown(keyCode, event)
         }
         if (rows.isEmpty()) return true

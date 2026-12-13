@@ -91,11 +91,8 @@ fun TvHome(
     val groupsFocus = remember { FocusRequester() }
     val shown = remember(channels, group) { if (group == ALL) channels else channels.filter { it.groupName == group } }
 
-    Row(
-        Modifier.fillMaxSize().background(TitiColors.Background).onKeyEvent { e ->
-            if (e.type == KeyEventType.KeyDown && e.key == Key.Back) { onBack(); true } else false
-        },
-    ) {
+    // Retour est géré par l'activité (BackHandler) : il marche même quand aucun élément n'a le focus.
+    Row(Modifier.fillMaxSize().background(TitiColors.Background)) {
         Rail(onSearch, onSettings, onVod)
         GroupColumn(playlistName, groups, group, groupsFocus, onPick = { group = it })
         Column(Modifier.fillMaxHeight().weight(1f).padding(start = 12.dp, top = 18.dp, end = 0.dp)) {

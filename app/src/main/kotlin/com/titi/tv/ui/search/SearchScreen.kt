@@ -74,8 +74,7 @@ fun SearchScreen(search: suspend (String) -> SearchHits, history: List<String>, 
     }
 
     Column(
-        Modifier.fillMaxSize().background(TitiColors.Background).padding(horizontal = 48.dp, vertical = 30.dp)
-            .onKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.Back) { onBack(); true } else false },
+        Modifier.fillMaxSize().background(TitiColors.Background).padding(horizontal = 48.dp, vertical = 30.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

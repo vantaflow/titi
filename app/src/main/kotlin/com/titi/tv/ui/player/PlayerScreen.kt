@@ -1,5 +1,6 @@
 package com.titi.tv.ui.player
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -94,6 +95,15 @@ fun PlayerScreen(
         delay(INFO_PANEL_MS)
         infoVisible = false
     }
+    // Retour (quel que soit le focus) : ferme d'abord un panneau ouvert, sinon quitte le plein écran.
+    BackHandler {
+        when {
+            guideOpen -> guideOpen = false
+            listOpen -> listOpen = false
+            tilesOpen -> tilesOpen = false
+            else -> onExitFullscreen()
+        }
+    }
     LaunchedEffect(listOpen, guideOpen, tilesOpen) { if (!listOpen && !guideOpen && !tilesOpen) focus.requestFocus() }
 
     Box(
@@ -107,7 +117,6 @@ fun PlayerScreen(
                 Key.DirectionCenter, Key.Enter -> { android.util.Log.i("TITI", "lecteur : OK → liste des chaînes"); listOpen = true; true }
                 Key.Guide, Key.DirectionLeft -> { android.util.Log.i("TITI", "lecteur : ${e.key} → guide"); guideOpen = programsOf != null; true }
                 Key.Info -> { infoVisible = !infoVisible; true }
-                Key.Back -> { onExitFullscreen(); true }
                 else -> digitOf(e.key)?.let { zapper.digit(it); true } ?: false
             }
         },
@@ -191,7 +200,6 @@ private fun InfoPanel(
 ) = Column(
     modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xF00E1116), Color(0xFA0E1116))))
         .padding(start = 40.dp, end = 40.dp, top = 48.dp, bottom = 24.dp).testTag("info")
-        .onKeyEvent { e -> if (tiles && e.type == KeyEventType.KeyDown && e.key == Key.Back) { onClose(); true } else false },
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         ChannelTile(channel)
@@ -290,12 +298,9 @@ private fun ChannelList(channels: List<ChannelEntity>, currentId: String?, onPic
     var groupsOpen by remember { mutableStateOf(false) }
     val shown = remember(channels, group) { if (group == ALL_GROUPS) channels else channels.filter { it.groupName == group } }
 
-    val back = Modifier.onKeyEvent { e ->
-        if (e.type != KeyEventType.KeyDown || e.key != Key.Back) return@onKeyEvent false
-        if (groupsOpen) groupsOpen = false else onClose()
-        true
-    }
-    Row(Modifier.fillMaxHeight().background(Color(0xF00E1116)).then(back)) {
+    // Retour : ferme la colonne des groupes, puis la liste (prioritaire sur le BackHandler du lecteur).
+    BackHandler { if (groupsOpen) groupsOpen = false else onClose() }
+    Row(Modifier.fillMaxHeight().background(Color(0xF00E1116))) {
         if (groupsOpen) GroupColumn(groups, group, onPick = { group = it; groupsOpen = false })
         ChannelColumn(
             channels = shown,

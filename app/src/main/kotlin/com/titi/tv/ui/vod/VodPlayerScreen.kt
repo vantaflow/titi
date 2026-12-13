@@ -1,5 +1,6 @@
 package com.titi.tv.ui.vod
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,14 +23,9 @@ import androidx.media3.ui.PlayerView
  */
 @Composable
 fun VodPlayerScreen(player: Player, onLeave: (positionMs: Long, durationMs: Long) -> Unit) {
-    Box(
-        Modifier.fillMaxSize().background(Color.Black).testTag("vod-player").onPreviewKeyEvent { e ->
-            if (e.type == KeyEventType.KeyDown && e.key == Key.Back) {
-                onLeave(player.currentPosition, player.duration.coerceAtLeast(0))
-                true
-            } else false
-        },
-    ) {
+    // Retour : enregistre la position (reprise) puis revient à la fiche.
+    BackHandler { onLeave(player.currentPosition, player.duration.coerceAtLeast(0)) }
+    Box(Modifier.fillMaxSize().background(Color.Black).testTag("vod-player")) {
         AndroidView(
             factory = { ctx ->
                 PlayerView(ctx).apply {
