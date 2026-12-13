@@ -82,14 +82,19 @@ class FakeProvider(
         }
         "get_vod_categories" -> categories(catalog.movies.map { it.category }.distinct())
         "get_vod_streams" -> catalog.movies.joinToString(",", "[", "]") { m ->
-            """{"name":"${m.name}","stream_id":${m.id},"year":"${m.year}","container_extension":"mp4","category_id":"1","stream_icon":"https://affiches.fake/${m.id}.jpg","rating":"7.5","added":"1797000000"}"""
+            """{"name":"${m.name}","stream_id":${m.id},"year":"${m.year}","container_extension":"mp4","category_id":"${movieCategoryId(m.category)}","stream_icon":"https://affiches.fake/${m.id}.jpg","rating":"7.5","added":"1797000000"}"""
         }
         "get_series_categories" -> categories(catalog.series.map { it.category }.distinct())
-        "get_series" -> catalog.series.joinToString(",", "[", "]") { s -> """{"name":"${s.name}","series_id":${s.id},"category_id":"1","cover":"https://affiches.fake/s${s.id}.jpg","rating":"8"}""" }
+        "get_series" -> catalog.series.joinToString(",", "[", "]") { s -> """{"name":"${s.name}","series_id":${s.id},"category_id":"${seriesCategoryId(s.category)}","cover":"https://affiches.fake/s${s.id}.jpg","rating":"8"}""" }
         "get_series_info" -> seriesInfo(seriesId?.toIntOrNull())
         "get_vod_info" -> vodInfo(vodId)
         else -> "[]"
     }
+
+    /** Numéro de catégorie d'un film ou d'une série : sa place dans la liste des catégories, à partir de 1. */
+    private fun movieCategoryId(category: String) = catalog.movies.map { it.category }.distinct().indexOf(category) + 1
+
+    private fun seriesCategoryId(category: String) = catalog.series.map { it.category }.distinct().indexOf(category) + 1
 
     private fun categories(names: List<String>) =
         names.mapIndexed { i, n -> """{"category_id":"${i + 1}","category_name":"$n","parent_id":0}""" }.joinToString(",", "[", "]")
