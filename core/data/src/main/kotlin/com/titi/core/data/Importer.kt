@@ -107,6 +107,7 @@ class Importer(private val db: TitiDatabase) {
         logo = logo,
         catchupMode = attributes["catchup"]?.takeIf { it.isNotBlank() },
         catchupDays = attributes["catchup-days"]?.toIntOrNull() ?: 0,
+        catchupSource = attributes["catchup-source"]?.takeIf { it.isNotBlank() }?.let(credentials::mask),
     )
 
     private fun XtreamChannel.toChannel(playlistId: String, generation: Int, position: Int, group: String?, client: XtreamClient) =

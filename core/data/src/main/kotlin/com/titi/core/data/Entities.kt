@@ -47,4 +47,6 @@ data class ChannelEntity(
     /** Mode de replay (xc, default, append, shift, flussonic) ou null sans replay. */
     val catchupMode: String?,
     val catchupDays: Int,
+    /** Modèle d'adresse du replay donné par la liste (attribut catchup-source), s'il y en a un. */
+    val catchupSource: String? = null,
 )
