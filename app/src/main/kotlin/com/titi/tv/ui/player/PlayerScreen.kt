@@ -181,22 +181,103 @@ private fun ProgressBar(program: com.titi.feature.epg.EpgCell) {
 
 private fun clock(t: Long): String = java.text.SimpleDateFormat("HH:mm", java.util.Locale.FRANCE).format(java.util.Date(t))
 
-/** Liste des chaînes à gauche, par-dessus la vidéo ; la chaîne en cours a le focus en premier. */
+/** Choix « toutes les chaînes » dans la colonne des groupes. */
+private const val ALL_GROUPS = ""
+
+/**
+ * Liste des chaînes à gauche, par-dessus la vidéo, avec sa colonne de groupes (à la manière des lecteurs IPTV habituels) :
+ * - la liste s'ouvre sur le groupe de la chaîne en cours, la chaîne en cours ayant le focus ;
+ * - Gauche ouvre la colonne des groupes ; OK sur un groupe filtre la liste et revient aux chaînes ;
+ * - Retour ferme la colonne des groupes, puis la liste.
+ */
 @Composable
 private fun ChannelList(channels: List<ChannelEntity>, currentId: String?, onPick: (ChannelEntity) -> Unit, onClose: () -> Unit) {
+    val groups = remember(channels) { listOf(ALL_GROUPS) + channels.map { it.groupName }.distinct() }
+    val currentGroup = channels.firstOrNull { it.rowId.toString() == currentId }?.groupName ?: ALL_GROUPS
+    var group by remember { mutableStateOf(currentGroup) }
+    var groupsOpen by remember { mutableStateOf(false) }
+    val shown = remember(channels, group) { if (group == ALL_GROUPS) channels else channels.filter { it.groupName == group } }
+
+    val back = Modifier.onKeyEvent { e ->
+        if (e.type != KeyEventType.KeyDown || e.key != Key.Back) return@onKeyEvent false
+        if (groupsOpen) groupsOpen = false else onClose()
+        true
+    }
+    Row(Modifier.fillMaxHeight().background(Color(0xF00E1116)).then(back)) {
+        if (groupsOpen) GroupColumn(groups, group, onPick = { group = it; groupsOpen = false })
+        ChannelColumn(
+            channels = shown,
+            title = if (group == ALL_GROUPS) "Toutes les chaînes" else group,
+            currentId = currentId,
+            focusFirst = !groupsOpen,
+            onPick = onPick,
+            onOpenGroups = { groupsOpen = true },
+        )
+    }
+}
+
+/** Colonne des groupes ; le groupe affiché a le focus en premier. */
+@Composable
+private fun GroupColumn(groups: List<String>, selected: String, onPick: (String) -> Unit) {
+    val start = groups.indexOf(selected).coerceAtLeast(0)
+    val state = rememberLazyListState(initialFirstVisibleItemIndex = (start - 4).coerceAtLeast(0))
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) { first.requestFocus() }
+    LazyColumn(state = state, modifier = Modifier.fillMaxHeight().width(260.dp).padding(vertical = 18.dp).testTag("groups"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        itemsIndexed(groups) { i, g ->
+            ListItem(
+                text = if (g == ALL_GROUPS) "Toutes les chaînes" else g,
+                highlighted = g == selected,
+                modifier = if (i == start) Modifier.focusRequester(first) else Modifier,
+                onClick = { onPick(g) },
+            )
+        }
+    }
+}
+
+/** Colonne des chaînes d'un groupe, avec son titre ; Gauche sur une chaîne ouvre les groupes. */
+@Composable
+private fun ChannelColumn(
+    channels: List<ChannelEntity>,
+    title: String,
+    currentId: String?,
+    focusFirst: Boolean,
+    onPick: (ChannelEntity) -> Unit,
+    onOpenGroups: () -> Unit,
+) {
     val startIndex = channels.indexOfFirst { it.rowId.toString() == currentId }.coerceAtLeast(0)
     val state = rememberLazyListState(initialFirstVisibleItemIndex = (startIndex - 4).coerceAtLeast(0))
     val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { first.requestFocus() }
-    LazyColumn(
-        state = state,
-        modifier = Modifier.fillMaxHeight().width(380.dp).background(Color(0xF00E1116)).padding(vertical = 18.dp).testTag("channel-list")
-            .onKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.Back) { onClose(); true } else false },
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        itemsIndexed(channels, key = { _, c -> c.rowId }) { i, c ->
-            ChannelRow(c, isCurrent = c.rowId.toString() == currentId, modifier = if (i == startIndex) Modifier.focusRequester(first) else Modifier, onClick = { onPick(c) })
+    LaunchedEffect(focusFirst, channels) { if (focusFirst && channels.isNotEmpty()) first.requestFocus() }
+    Column(Modifier.fillMaxHeight().width(380.dp).padding(top = 18.dp)) {
+        Text(title, color = TitiColors.Accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp))
+        LazyColumn(
+            state = state,
+            modifier = Modifier.fillMaxHeight().testTag("channel-list").onKeyEvent { e ->
+                if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionLeft) { onOpenGroups(); true } else false
+            },
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            itemsIndexed(channels, key = { _, c -> c.rowId }) { i, c ->
+                ChannelRow(c, isCurrent = c.rowId.toString() == currentId, modifier = if (i == startIndex) Modifier.focusRequester(first) else Modifier, onClick = { onPick(c) })
+            }
         }
+    }
+}
+
+/** Une ligne de la colonne des groupes. */
+@Composable
+private fun ListItem(text: String, highlighted: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    androidx.tv.material3.Surface(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth().padding(horizontal = 9.dp),
+        shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(RoundedCornerShape(8.dp)),
+        scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = 1f),
+        colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = TitiColors.SurfaceHigh),
+    ) {
+        Text(text, color = if (highlighted) TitiColors.Accent else TitiColors.Text, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp))
     }
 }
 
