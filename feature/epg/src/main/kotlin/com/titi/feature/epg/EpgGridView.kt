@@ -44,10 +44,10 @@ class EpgGridView(context: Context) : View(context) {
         set(value) { field = value; invalidate() }
     /** Couleur d'accent choisie dans les réglages (case visée, barre de l'heure, ▶). */
     var accentColor: Int = Color.parseColor("#4A90E2")
-        set(value) { field = value; focusPaint.color = value; nowPaint.color = value; playingText.color = value; invalidate() }
+        set(value) { field = value; nowPaint.color = value; playingText.color = value; dateText.color = value; invalidate() }
 
     private val density = resources.displayMetrics.density
-    private val channelColumn = 200 * density
+    private val channelColumn = 250 * density
     private val headerHeight = 34 * density
     private var layout = newLayout()
 
@@ -63,14 +63,17 @@ class EpgGridView(context: Context) : View(context) {
 
     // Couleurs de TITI, et pinceaux créés une seule fois.
     private val background = Paint().apply { color = Color.parseColor("#101215") }
-    private val cellPaint = Paint().apply { color = Color.parseColor("#22262D") }
-    private val pastPaint = Paint().apply { color = Color.parseColor("#181B20") }
-    private val focusPaint = Paint().apply { color = Color.parseColor("#4A90E2") }
-    private val nowPaint = Paint().apply { color = Color.parseColor("#4A90E2"); strokeWidth = 2 * density }
-    private val focusRowPaint = Paint().apply { color = Color.parseColor("#262A31") }
-    private val text = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#F2F4F7"); textSize = 13 * density }
-    private val textOnFocus = TextPaint(text).apply { color = Color.WHITE }
-    private val muted = TextPaint(text).apply { color = Color.parseColor("#9AA3AF"); textSize = 12 * density }
+    private val cellPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#22262D") }
+    private val pastPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#1A1D22") }
+    // Case choisie : blanche avec texte foncé ; l'accent ne sert qu'à l'heure, à la date et à la chaîne en cours.
+    private val focusPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#F2F4F7") }
+    private val tilePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#2A2E35") }
+    private val linePaint = Paint().apply { color = Color.parseColor("#30353D"); strokeWidth = 1 * density }
+    private val nowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#4A90E2"); strokeWidth = 2 * density }
+    private val focusRowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#2E333B") }
+    private val text = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#F2F4F7"); textSize = 15 * density }
+    private val textOnFocus = TextPaint(text).apply { color = Color.parseColor("#111317") }
+    private val muted = TextPaint(text).apply { color = Color.parseColor("#8A929E"); textSize = 14 * density }
     private val playingText = TextPaint(text).apply { color = Color.parseColor("#4A90E2") }
     private val dateText = TextPaint(text).apply { color = Color.parseColor("#4A90E2"); textSize = 13 * density }
     private val rect = RectF()
@@ -82,7 +85,7 @@ class EpgGridView(context: Context) : View(context) {
         isFocusableInTouchMode = true
     }
 
-    private fun newLayout() = EpgLayout(pixelsPerMinute = 5 * density, rowHeight = 34 * density, programsOf = programsOf)
+    private fun newLayout() = EpgLayout(pixelsPerMinute = 5 * density, rowHeight = 40 * density, programsOf = programsOf)
 
     /** Place la case visée sur une chaîne, à l'heure actuelle (ouverture du guide depuis le lecteur). */
     fun focusOn(row: Int) {
@@ -90,7 +93,6 @@ class EpgGridView(context: Context) : View(context) {
         focus = EpgFocus(row.coerceIn(0, (rows.size - 1).coerceAtLeast(0)), t)
         origin = alignToHalfHour(t)
         firstRow = (focus.row - visibleRows() / 2).coerceAtLeast(0)
-        post { onFocusMoved(focus.row, layout.cellAt(focus.row, focus.time)) }
         invalidate()
     }
 
@@ -113,7 +115,6 @@ class EpgGridView(context: Context) : View(context) {
         }
         focus = layout.move(focus, move, rows.size)
         keepFocusVisible()
-        onFocusMoved(focus.row, layout.cellAt(focus.row, focus.time))
         invalidate()
         return true
     }
@@ -135,68 +136,109 @@ class EpgGridView(context: Context) : View(context) {
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), background)
         drawTimeHeader(canvas)
         val last = (firstRow + visibleRows()).coerceAtMost(rows.size)
-        for (row in firstRow until last) drawRow(canvas, row, headerHeight + (row - firstRow) * layout.rowHeight)
+        // La ligne de l'heure passe sous les cases (le texte des programmes reste lisible).
         drawNowLine(canvas)
+        for (row in firstRow until last) drawRow(canvas, row, headerHeight + (row - firstRow) * layout.rowHeight)
+        reportFocusIfChanged()
+    }
+
+    /** Signale la case visée quand elle change, y compris quand ses programmes arrivent après coup. */
+    private var lastReported: Pair<Int, Long?>? = null
+    private fun reportFocusIfChanged() {
+        if (rows.isEmpty()) return
+        val cell = layout.cellAt(focus.row, focus.time)
+        val key = focus.row to cell?.start
+        if (key != lastReported) {
+            lastReported = key
+            post { onFocusMoved(focus.row, cell) }
+        }
     }
 
     private fun drawTimeHeader(canvas: Canvas) {
-        // Date et heure actuelles au-dessus de la colonne des chaînes (« sam. 13 déc., 19:52 »).
+        // Date et heure actuelles au-dessus de la colonne des chaînes (« sam. 13 déc., 19:52 »), en couleur d'accent.
         canvas.drawText(android.text.format.DateFormat.format("EEE d MMM, HH:mm", now()).toString(), 12 * density, headerHeight * 0.65f, dateText)
         var t = origin
         while (layout.xOf(t, origin) < width - channelColumn) {
             canvas.drawText(clock(t), channelColumn + layout.xOf(t, origin) + 6 * density, headerHeight * 0.65f, muted)
             t += 30 * 60_000L
         }
+        canvas.drawLine(channelColumn, headerHeight - 1 * density, width.toFloat(), headerHeight - 1 * density, linePaint)
     }
 
     private fun drawRow(canvas: Canvas, row: Int, top: Float) {
-        val bottom = top + layout.rowHeight - 2 * density
+        val bottom = top + layout.rowHeight - 4 * density
+        val baseline = top + (layout.rowHeight - 4 * density) * 0.5f + text.textSize * 0.35f
         val r = rows[row]
-        // La chaîne visée est toujours surlignée, même quand elle n'a aucun programme dans le guide.
-        if (row == focus.row) {
-            rect.set(0f, top, channelColumn - 4 * density, bottom)
+        val playing = row == playingRow
+        val rowFocused = row == focus.row
+        // Ligne visée : colonne de la chaîne légèrement éclaircie.
+        if (rowFocused) {
+            rect.set(0f, top, channelColumn - 6 * density, bottom)
             canvas.drawRoundRect(rect, 6 * density, 6 * density, focusRowPaint)
         }
-        val playing = row == playingRow
-        canvas.drawText(r.number, 8 * density, top + layout.rowHeight * 0.62f, if (playing) playingText else muted)
-        // Logo de la chaîne dans une petite case (gardant ses proportions), puis le nom.
+        val nameColor = if (playing) playingText else text
+        canvas.drawText(r.number, 10 * density, baseline, if (playing) playingText else muted)
+        // Logo dans une case sombre arrondie (proportions gardées), puis le nom de la chaîne.
+        val tileLeft = 44 * density
+        val tileW = 60 * density
+        rect.set(tileLeft, top + 2 * density, tileLeft + tileW, bottom - 2 * density)
+        canvas.drawRoundRect(rect, 5 * density, 5 * density, tilePaint)
         logoOf(row)?.let { bmp ->
-            val boxW = 40 * density
-            val boxH = layout.rowHeight - 10 * density
+            val boxW = tileW - 8 * density
+            val boxH = rect.height() - 6 * density
             val scale = minOf(boxW / bmp.width, boxH / bmp.height)
             val w = bmp.width * scale
             val h = bmp.height * scale
-            val left = 44 * density + (boxW - w) / 2
-            val t = top + (layout.rowHeight - 2 * density - h) / 2
+            val left = tileLeft + (tileW - w) / 2
+            val t = rect.top + (rect.height() - h) / 2
             logoRect.set(left, t, left + w, t + h)
             canvas.drawBitmap(bmp, null, logoRect, logoPaint)
         }
-        canvas.drawText(ellipsize(r.name, if (playing) playingText else text, channelColumn - 112 * density), 90 * density, top + layout.rowHeight * 0.62f, if (playing) playingText else text)
-        if (playing) canvas.drawText("▶", channelColumn - 20 * density, top + layout.rowHeight * 0.62f, playingText)
+        val nameLeft = tileLeft + tileW + 10 * density
+        canvas.drawText(ellipsize(r.name, nameColor, channelColumn - nameLeft - 28 * density), nameLeft, baseline, nameColor)
+        if (playing) canvas.drawText("▶", channelColumn - 24 * density, baseline, playingText)
+
         val nowMs = now()
-        val cells = programsOf(row)
-        // Chaîne visée sans programme à l'heure visée : une case vide « Pas d'information » montre où l'on est.
-        if (row == focus.row && layout.cellAt(row, focus.time) == null) {
-            val left = channelColumn + layout.xOf(focus.time - focus.time % (30 * 60_000L), origin)
-            rect.set(maxOf(left, channelColumn) + 1 * density, top, minOf(left + 30 * layout.pixelsPerMinute, width.toFloat()) - 1 * density, bottom)
-            canvas.drawRoundRect(rect, 6 * density, 6 * density, focusPaint)
-            canvas.drawText(ellipsize("Pas d'information", textOnFocus, rect.width() - 16 * density), rect.left + 8 * density, top + layout.rowHeight * 0.62f, textOnFocus)
+        val cells = programsOf(row).filter { cell ->
+            val left = channelColumn + layout.xOf(cell.start, origin)
+            left + layout.widthOf(cell) >= channelColumn && left <= width
+        }
+        // Aucune information pour cette chaîne : une seule case « Pas d'information » sur toute la largeur,
+        // ou, sur la ligne visée, une case d'une demi-heure à l'heure visée (blanche, comme toute case choisie).
+        if (cells.isEmpty() || (rowFocused && layout.cellAt(row, focus.time) == null)) {
+            if (rowFocused) {
+                val left = channelColumn + layout.xOf(focus.time - focus.time % (30 * 60_000L), origin)
+                rect.set(maxOf(left, channelColumn) + 2 * density, top, minOf(left + 30 * layout.pixelsPerMinute, width.toFloat()) - 2 * density, bottom)
+                canvas.drawRoundRect(rect, 6 * density, 6 * density, focusPaint)
+                canvas.drawText(ellipsize("Pas d'information", textOnFocus, rect.width() - 20 * density), rect.left + 10 * density, baseline, textOnFocus)
+            } else {
+                rect.set(channelColumn + 2 * density, top, width.toFloat() - 2 * density, bottom)
+                canvas.drawRoundRect(rect, 6 * density, 6 * density, pastPaint)
+                canvas.drawText("Pas d'information", rect.left + 10 * density, baseline, muted)
+            }
         }
         for (cell in cells) {
             val left = channelColumn + layout.xOf(cell.start, origin)
             val right = left + layout.widthOf(cell)
-            if (right < channelColumn || left > width) continue
-            val focused = row == focus.row && focus.time >= cell.start && focus.time < cell.end
-            rect.set(maxOf(left, channelColumn) + 1 * density, top, right - 1 * density, bottom)
-            canvas.drawRoundRect(rect, 6 * density, 6 * density, if (focused) focusPaint else if (cell.end <= nowMs) pastPaint else cellPaint)
+            val focused = rowFocused && focus.time >= cell.start && focus.time < cell.end
+            rect.set(maxOf(left, channelColumn) + 2 * density, top, right - 2 * density, bottom)
+            val fill = when {
+                focused -> focusPaint
+                cell.end <= nowMs -> pastPaint
+                rowFocused -> focusRowPaint
+                else -> cellPaint
+            }
+            canvas.drawRoundRect(rect, 6 * density, 6 * density, fill)
             val paint = if (focused) textOnFocus else if (cell.end <= nowMs) muted else text
-            canvas.drawText(ellipsize(cell.title, paint, rect.width() - 16 * density), rect.left + 8 * density, top + layout.rowHeight * 0.62f, paint)
+            canvas.drawText(ellipsize(cell.title, paint, rect.width() - 20 * density), rect.left + 10 * density, baseline, paint)
         }
     }
 
     private fun drawNowLine(canvas: Canvas) {
         val x = channelColumn + layout.xOf(now(), origin)
-        if (x >= channelColumn && x <= width) canvas.drawLine(x, headerHeight, x, height.toFloat(), nowPaint)
+        if (x < channelColumn || x > width) return
+        canvas.drawLine(x, headerHeight - 4 * density, x, height.toFloat(), nowPaint)
+        canvas.drawCircle(x, headerHeight - 4 * density, 3 * density, nowPaint)
     }
 
     /** Texte raccourci par « … » pour tenir dans `width` pixels. */

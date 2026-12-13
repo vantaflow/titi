@@ -40,7 +40,7 @@ class ProgramsCache(
         val cells = withContext(Dispatchers.IO) {
             val epgId = channel?.let { db.epg().overrideFor(it.playlistId, it.name) ?: it.tvgId }
             if (channel == null || epgId == null) emptyList()
-            else db.epg().programs(channel.playlistId, epgId, now - DAY, now + 2 * DAY).map { EpgCell(it.start, it.stop, it.title) }
+            else db.epg().programs(channel.playlistId, epgId, now - DAY, now + 2 * DAY).map { EpgCell(it.start, it.stop, it.title, it.description.orEmpty()) }
         }
         cache[row] = cells
         if (cells.isEmpty()) emptySince[row] = System.currentTimeMillis() else emptySince.remove(row)

@@ -137,9 +137,10 @@ private fun RailIcon(icon: ImageVector, label: String, selected: Boolean, onClic
     shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(10.dp)),
     scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
     colors = ClickableSurfaceDefaults.colors(
-        containerColor = if (selected) TitiColors.SurfaceHigh else Color.Transparent,
-        focusedContainerColor = TitiColors.Accent,
-        contentColor = if (selected) TitiColors.Accent else TitiColors.TextMuted,
+        // Comme partout : choisi = pastille blanche, icône foncée ; destination en cours = icône blanche.
+        containerColor = Color.Transparent,
+        focusedContainerColor = TitiColors.Text,
+        contentColor = if (selected) TitiColors.Text else TitiColors.TextMuted,
         focusedContentColor = TitiColors.Background,
     ),
 ) {
@@ -151,8 +152,10 @@ private fun RailIcon(icon: ImageVector, label: String, selected: Boolean, onClic
 private fun GroupColumn(playlistName: String, groups: List<String>, selected: String, focus: FocusRequester, onPick: (String) -> Unit) {
     val state = rememberLazyListState(initialFirstVisibleItemIndex = (groups.indexOf(selected) - 4).coerceAtLeast(0))
     Column(Modifier.fillMaxHeight().width(200.dp).padding(top = 18.dp)) {
-        Text(playlistName, color = TitiColors.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp))
+        Row(Modifier.padding(horizontal = 18.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(playlistName, color = TitiColors.Text, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text("⌃", color = TitiColors.TextMuted, fontSize = 14.sp)
+        }
         LazyColumn(state = state, modifier = Modifier.fillMaxHeight().testTag("home-groups"), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             itemsIndexed(groups) { _, g ->
                 var focused by remember { mutableStateOf(false) }
@@ -166,7 +169,7 @@ private fun GroupColumn(playlistName: String, groups: List<String>, selected: St
                     colors = ClickableSurfaceDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = TitiColors.Text,
                         contentColor = if (g == selected) TitiColors.Accent else TitiColors.TextSoft, focusedContentColor = TitiColors.Background),
                 ) {
-                    MarqueeText(if (g == ALL) "Toutes les chaînes" else g, 13, focused, Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                    MarqueeText(if (g == ALL) "Toutes les chaînes" else g, 13, focused, Modifier.padding(start = 22.dp, end = 12.dp, top = 6.dp, bottom = 6.dp))
                 }
             }
         }
@@ -187,7 +190,7 @@ private fun PreviewAndInfo(current: ChannelEntity?, player: Player?, program: Ep
     }
     Spacer(Modifier.width(18.dp))
     Column(Modifier.weight(1f).padding(top = 4.dp, end = 18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(program?.title ?: current?.name.orEmpty(), color = TitiColors.Text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(program?.title ?: current?.name.orEmpty(), color = TitiColors.Text, fontSize = 22.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (program != null) {
             val remaining = ((program.end - System.currentTimeMillis()) / 60_000).coerceAtLeast(0)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -195,6 +198,10 @@ private fun PreviewAndInfo(current: ChannelEntity?, player: Player?, program: Ep
                 Progress(program, Modifier.width(60.dp))
                 Text(if (remaining >= 60) "${remaining / 60} h ${remaining % 60} min" else "$remaining min", color = TitiColors.TextMuted, fontSize = 14.sp)
             }
+        }
+        // Résumé du programme (comme le panneau d'infos), sur trois lignes au plus.
+        program?.description?.takeIf { it.isNotBlank() }?.let {
+            Text(it, color = TitiColors.TextMuted, fontSize = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
         current?.let { Text("${it.number ?: it.position + 1}  ·  ${it.name}", color = TitiColors.TextMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }

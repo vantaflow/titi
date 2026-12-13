@@ -1,7 +1,7 @@
 package com.titi.feature.epg
 
 /** Un programme dans la grille : début et fin en millisecondes, titre. */
-data class EpgCell(val start: Long, val end: Long, val title: String)
+data class EpgCell(val start: Long, val end: Long, val title: String, val description: String = "")
 
 /** Case visée par la télécommande : une chaîne (ligne) et une heure. */
 data class EpgFocus(val row: Int, val time: Long)
