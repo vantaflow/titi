@@ -46,7 +46,7 @@ class FakeProvider(
         val credsOk = q("username") == username && q("password") == password
         return when {
             path == "/get.php" -> if (credsOk) text(m3u()) else status(401)
-            path == "/player_api.php" -> json(if (credsOk) xtream(q("action"), q("series_id")) else """{"user_info":{"auth":0}}""")
+            path == "/player_api.php" -> json(if (credsOk) xtream(q("action"), q("series_id"), q("vod_id")) else """{"user_info":{"auth":0}}""")
             path == "/xmltv.php" -> if (credsOk) text(xmltv(), "application/xml") else status(401)
             path.startsWith("/stalker_portal/") -> stalker(r)
             STREAM_PATH.matches(path) -> stream(path)
@@ -67,7 +67,13 @@ class FakeProvider(
 
     // ---------- Xtream ----------
 
-    private fun xtream(action: String?, seriesId: String?): String = when (action) {
+    private fun vodInfo(id: String?): String {
+        val m = catalog.movies.firstOrNull { it.id.toString() == id } ?: return "[]"
+        return """{"info":{"name":"${m.name}","plot":"Résumé du ${m.name}.","cast":"Acteur Un, Actrice Deux","director":"Réalisatrice","youtube_trailer":"abc123","releasedate":"${m.year}-01-01","rating":"7.5"},""" +
+            """"movie_data":{"stream_id":${m.id},"name":"${m.name}","container_extension":"mp4"}}"""
+    }
+
+    private fun xtream(action: String?, seriesId: String?, vodId: String? = null): String = when (action) {
         null -> """{"user_info":{"auth":1,"status":"Active","max_connections":"2","username":"$username"},"server_info":{"timezone":"UTC"}}"""
         "get_live_categories" -> categories(catalog.groupNames)
         "get_live_streams" -> catalog.channels.joinToString(",", "[", "]") { c ->
@@ -76,11 +82,12 @@ class FakeProvider(
         }
         "get_vod_categories" -> categories(catalog.movies.map { it.category }.distinct())
         "get_vod_streams" -> catalog.movies.joinToString(",", "[", "]") { m ->
-            """{"name":"${m.name}","stream_id":${m.id},"year":"${m.year}","container_extension":"mp4","category_id":"1"}"""
+            """{"name":"${m.name}","stream_id":${m.id},"year":"${m.year}","container_extension":"mp4","category_id":"1","stream_icon":"https://affiches.fake/${m.id}.jpg","rating":"7.5","added":"1797000000"}"""
         }
         "get_series_categories" -> categories(catalog.series.map { it.category }.distinct())
-        "get_series" -> catalog.series.joinToString(",", "[", "]") { s -> """{"name":"${s.name}","series_id":${s.id},"category_id":"1"}""" }
+        "get_series" -> catalog.series.joinToString(",", "[", "]") { s -> """{"name":"${s.name}","series_id":${s.id},"category_id":"1","cover":"https://affiches.fake/s${s.id}.jpg","rating":"8"}""" }
         "get_series_info" -> seriesInfo(seriesId?.toIntOrNull())
+        "get_vod_info" -> vodInfo(vodId)
         else -> "[]"
     }
 
@@ -94,7 +101,7 @@ class FakeProvider(
                 """{"id":"${s.id * 1000 + season * 100 + e}","episode_num":$e,"title":"Épisode $e","container_extension":"mp4","season":$season}"""
             }
         }
-        return """{"info":{"name":"${s.name}"},"episodes":{$seasons}}"""
+        return """{"info":{"name":"${s.name}","plot":"Résumé de ${s.name}.","cast":"Acteur Un","director":"Réalisateur"},"episodes":{$seasons}}"""
     }
 
     /** Guide XMLTV : un programme d'une heure par chaîne et par heure, sur `guideDays` jours. */
