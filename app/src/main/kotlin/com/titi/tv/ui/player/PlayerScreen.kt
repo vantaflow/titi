@@ -222,13 +222,14 @@ private fun InfoPanel(
     if (tiles) TilesRow(recents, onGuide, onHistory, onRecent)
 }
 
-/** Case carrée de la chaîne : son numéro en grand (les logos arriveront avec leur chargement). */
+/** Case de la chaîne : son logo s'il existe, sinon son numéro en grand. */
 @Composable
 private fun ChannelTile(channel: ChannelEntity) = Box(
-    Modifier.size(width = 96.dp, height = 60.dp).background(TitiColors.Surface, RoundedCornerShape(10.dp)),
+    Modifier.size(width = 96.dp, height = 60.dp).background(TitiColors.Surface, RoundedCornerShape(10.dp)).padding(8.dp),
     contentAlignment = Alignment.Center,
 ) {
     Text("${channel.number ?: channel.position + 1}", color = TitiColors.Accent, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+    channel.logo?.let { coil3.compose.AsyncImage(model = it, contentDescription = channel.name, modifier = Modifier.fillMaxSize()) }
 }
 
 @Composable
@@ -391,6 +392,11 @@ private fun ChannelRow(c: ChannelEntity, isCurrent: Boolean, modifier: Modifier,
         ),
     ) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+            // Logo de la chaîne (petit), s'il existe.
+            Box(Modifier.size(width = 40.dp, height = 24.dp), contentAlignment = Alignment.Center) {
+                c.logo?.let { coil3.compose.AsyncImage(model = it, contentDescription = null, modifier = Modifier.fillMaxSize()) }
+            }
+            Spacer(Modifier.width(10.dp))
             Text("${c.number ?: c.position + 1}", color = if (isCurrent) TitiColors.Accent else TitiColors.TextMuted, fontSize = 15.sp, modifier = Modifier.width(54.dp))
             Text(c.name, color = TitiColors.Text, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal)
         }

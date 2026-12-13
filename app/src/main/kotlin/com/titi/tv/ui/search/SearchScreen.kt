@@ -143,7 +143,10 @@ private fun ChannelCard(c: ChannelEntity, onClick: () -> Unit) = Surface(
         contentColor = TitiColors.Text, focusedContentColor = TitiColors.Background),
 ) {
     Column(Modifier.fillMaxSize().padding(10.dp), verticalArrangement = Arrangement.Center) {
-        Text("${c.number ?: c.position + 1}", color = TitiColors.Accent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("${c.number ?: c.position + 1}", color = TitiColors.Accent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            c.logo?.let { coil3.compose.AsyncImage(model = it, contentDescription = null, modifier = Modifier.padding(start = 8.dp).size(width = 44.dp, height = 22.dp)) }
+        }
         Text(c.name, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
