@@ -52,6 +52,21 @@ class ListsLoader(
         ListKind.STALKER -> ImportResult(0, 0, "les portails Stalker arrivent dans une prochaine version")
     }
 
+    /**
+     * Films et séries des listes Xtream (ou get.php lues par Xtream), chargés après les chaînes, en arrière-plan.
+     * Rend une ligne de bilan par liste concernée.
+     */
+    suspend fun loadVod(): List<String> = db.playlists().all().filter { it.enabled }.mapNotNull { p ->
+        val secret = JSONObject(String(box.open(p.sealedSecret)))
+        val xtream = when (p.kind) {
+            "XTREAM" -> secret.optString("url").trimEnd('/') to Credentials(secret.optString("username"), secret.optString("password"))
+            "M3U" -> xtreamOf(secret.optString("url"))
+            else -> null
+        } ?: return@mapNotNull null
+        val r = Importer(db).importXtreamVod(p.id, XtreamClient(xtream.first, xtream.second, http))
+        "${p.name} : ${r.channels} films et séries${r.error?.let { ", erreur" } ?: ""}"
+    }
+
     private suspend fun importXtream(playlistId: String, baseUrl: String, credentials: Credentials, progress: suspend (Int) -> Unit) =
         Importer(db).importXtream(playlistId, XtreamClient(baseUrl, credentials, http), clock(), progress)
 

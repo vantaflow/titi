@@ -8,7 +8,7 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Upsert
 
-/** Film ou série d'une liste. `generation` suit celle des chaînes : la VOD se met à jour avec le direct. */
+/** Film ou série d'une liste. `generation` : version de la VOD de la liste (voir PlaylistEntity.activeVodGeneration). */
 @Entity(tableName = "vod", indices = [Index("playlistId", "generation", "kind", "category")])
 data class VodEntity(
     @PrimaryKey(autoGenerate = true) val rowId: Long = 0,
@@ -50,7 +50,7 @@ interface VodDao {
 
     /** Films ou séries affichés d'une liste (version active), dans une catégorie ou toutes (catégorie null). */
     @Query(
-        """SELECT v.* FROM vod v JOIN playlists p ON p.id = v.playlistId AND v.generation = p.activeGeneration
+        """SELECT v.* FROM vod v JOIN playlists p ON p.id = v.playlistId AND v.generation = p.activeVodGeneration
            WHERE v.playlistId = :playlistId AND v.kind = :kind AND (:category IS NULL OR v.category = :category)
            ORDER BY v.name""",
     )

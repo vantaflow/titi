@@ -153,8 +153,8 @@ private fun GroupColumn(playlistName: String, groups: List<String>, selected: St
                     colors = ClickableSurfaceDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = TitiColors.Text,
                         contentColor = if (g == selected) TitiColors.Accent else TitiColors.TextSoft, focusedContentColor = TitiColors.Background),
                 ) {
-                    Text(if (g == ALL) "Toutes les chaînes" else g, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+                    Text(if (g == ALL) "Toutes les chaînes" else g, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
                 }
             }
         }

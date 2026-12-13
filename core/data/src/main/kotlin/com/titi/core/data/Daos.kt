@@ -17,6 +17,8 @@ interface PlaylistDao {
     suspend fun activate(id: String, generation: Int, now: Long)
 
     @Query("UPDATE playlists SET lastError = :error WHERE id = :id") suspend fun setError(id: String, error: String)
+
+    @Query("UPDATE playlists SET activeVodGeneration = :generation WHERE id = :id") suspend fun activateVod(id: String, generation: Int)
 }
 
 @Dao

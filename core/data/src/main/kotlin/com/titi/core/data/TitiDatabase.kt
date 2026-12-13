@@ -14,7 +14,7 @@ import androidx.room.RoomDatabase
         ChannelFts::class, ProgramFts::class, SearchHistoryEntity::class,
         VodEntity::class, PlaybackPositionEntity::class, MyListEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 abstract class TitiDatabase : RoomDatabase() {
@@ -28,6 +28,12 @@ abstract class TitiDatabase : RoomDatabase() {
     abstract fun vod(): VodDao
 
     companion object {
-        fun open(context: Context): TitiDatabase = Room.databaseBuilder(context, TitiDatabase::class.java, "titi.db").build()
+        /**
+         * Base de la télé. Avant la version 1.0, un changement de structure efface la base (fallbackToDestructiveMigration) :
+         * les listes reviennent toutes seules du site. À partir de la 1.0, chaque changement aura sa migration.
+         */
+        fun open(context: Context): TitiDatabase = Room.databaseBuilder(context, TitiDatabase::class.java, "titi.db")
+            .fallbackToDestructiveMigration(dropAllTables = true)
+            .build()
     }
 }

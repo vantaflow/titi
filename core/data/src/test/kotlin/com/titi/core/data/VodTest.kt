@@ -31,18 +31,19 @@ class VodTest {
 
     @After fun close() = db.close()
 
-    @Test fun `films et séries importés avec le direct, catégories et adresses sans identifiants`() = runTest {
+    @Test fun `films et séries importés après le direct, catégories et adresses sans identifiants`() = runTest {
         FakeProvider(FakeCatalog(channels = 5, movies = 9, series = 4)).use { p ->
             p.start()
             val client = XtreamClient(p.url("/").trimEnd('/'), Credentials("user", "pass"), OkHttpClient())
             Importer(db).importXtream("p1", client, now = 1)
+            Importer(db).importXtreamVod("p1", client)
             val movies = db.vod().items("p1", "MOVIE")
             assertEquals(9, movies.size)
             assertEquals(3, movies.count { it.category == "Films 1" })
             assertTrue(movies.all { "{u}/{p}" in it.urlTemplate })
             assertEquals(4, db.vod().items("p1", "SERIES").size)
             // Nouvelle mise à jour : l'ancienne VOD est remplacée, pas doublée.
-            Importer(db).importXtream("p1", client, now = 2)
+            Importer(db).importXtreamVod("p1", client)
             assertEquals(9, db.vod().items("p1", "MOVIE").size)
         }
     }

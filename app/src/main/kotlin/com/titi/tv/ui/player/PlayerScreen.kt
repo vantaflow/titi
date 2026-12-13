@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -70,6 +71,8 @@ fun PlayerScreen(
     programNow: suspend (ChannelEntity) -> com.titi.feature.epg.EpgCell? = { null },
     /** Retour sans panneau ouvert : quitter le plein écran (vers l'écran principal). */
     onExitFullscreen: () -> Unit = {},
+    /** Chaînes regardées récemment, la plus récente d'abord (tuiles du panneau). */
+    recents: List<ChannelEntity> = emptyList(),
     play: (ChannelEntity) -> Unit,
 ) {
     val currentId by zapper.current.collectAsState()
@@ -79,6 +82,7 @@ fun PlayerScreen(
     var listOpen by remember { mutableStateOf(false) }
     var guideOpen by remember { mutableStateOf(false) }
     var nowOnAir by remember { mutableStateOf<com.titi.feature.epg.EpgCell?>(null) }
+    var tilesOpen by remember { mutableStateOf(false) }
     var infoVisible by remember { mutableStateOf(true) }
     val focus = remember { FocusRequester() }
 
@@ -90,14 +94,16 @@ fun PlayerScreen(
         delay(INFO_PANEL_MS)
         infoVisible = false
     }
-    LaunchedEffect(listOpen, guideOpen) { if (!listOpen && !guideOpen) focus.requestFocus() }
+    LaunchedEffect(listOpen, guideOpen, tilesOpen) { if (!listOpen && !guideOpen && !tilesOpen) focus.requestFocus() }
 
     Box(
         Modifier.fillMaxSize().background(Color.Black).focusRequester(focus).focusable().onKeyEvent { e ->
-            if (e.type != KeyEventType.KeyDown || listOpen || guideOpen) return@onKeyEvent false
+            if (e.type != KeyEventType.KeyDown || listOpen || guideOpen || tilesOpen) return@onKeyEvent false
             when (e.key) {
                 Key.DirectionUp, Key.ChannelUp -> { zapper.next(); true }
-                Key.DirectionDown, Key.ChannelDown -> { zapper.previous(); true }
+                Key.ChannelDown -> { zapper.previous(); true }
+                // Bas : le panneau avec ses tuiles (guide, historique, chaînes récentes), comme dans les lecteurs IPTV habituels.
+                Key.DirectionDown -> { tilesOpen = true; true }
                 Key.DirectionCenter, Key.Enter -> { android.util.Log.i("TITI", "lecteur : OK → liste des chaînes"); listOpen = true; true }
                 Key.Guide, Key.DirectionLeft -> { android.util.Log.i("TITI", "lecteur : ${e.key} → guide"); guideOpen = programsOf != null; true }
                 Key.Info -> { infoVisible = !infoVisible; true }
@@ -109,7 +115,19 @@ fun PlayerScreen(
         if (player != null) AndroidView(factory = { ctx -> PlayerView(ctx).apply { useController = false; this.player = player.exo } }, modifier = Modifier.fillMaxSize())
         StatusOverlay(status)
         typed?.let { NumberEntry(it) }
-        if (infoVisible && !listOpen && !guideOpen && current != null) InfoPanel(current, nowOnAir, Modifier.align(Alignment.BottomCenter))
+        if ((infoVisible || tilesOpen) && !listOpen && !guideOpen && current != null) {
+            InfoPanel(
+                channel = current,
+                program = nowOnAir,
+                tiles = tilesOpen,
+                recents = recents.filter { it.rowId != current.rowId }.take(8),
+                onGuide = { tilesOpen = false; guideOpen = programsOf != null },
+                onHistory = { tilesOpen = false; listOpen = true },
+                onRecent = { tilesOpen = false; zapper.select(it.rowId.toString()) },
+                onClose = { tilesOpen = false },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
         if (listOpen) ChannelList(channels, currentId, onPick = { zapper.select(it.rowId.toString()); listOpen = false }, onClose = { listOpen = false })
         if (guideOpen && programsOf != null) {
             Guide(
@@ -153,34 +171,105 @@ private fun Guide(
     )
 }
 
-/** Panneau du bas : numéro, nom et groupe de la chaîne ; programme en cours, horaires et avancement s'il est connu. */
+/**
+ * Panneau du bas du plein écran :
+ * - une case de chaîne (numéro), le titre du programme (ou le nom de la chaîne), ses horaires, son avancement et
+ *   le temps restant, puis une barre d'avancement sur toute la largeur ;
+ * - avec `tiles` (touche Bas), une rangée de tuiles : Guide, Historique, puis les chaînes récentes.
+ */
 @Composable
-private fun InfoPanel(channel: ChannelEntity, program: com.titi.feature.epg.EpgCell?, modifier: Modifier) = Row(
-    modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE60E1116)))).padding(horizontal = 48.dp, vertical = 30.dp).testTag("info"),
-    verticalAlignment = Alignment.CenterVertically,
+private fun InfoPanel(
+    channel: ChannelEntity,
+    program: com.titi.feature.epg.EpgCell?,
+    tiles: Boolean,
+    recents: List<ChannelEntity>,
+    onGuide: () -> Unit,
+    onHistory: () -> Unit,
+    onRecent: (ChannelEntity) -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier,
+) = Column(
+    modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xF00E1116), Color(0xFA0E1116))))
+        .padding(start = 40.dp, end = 40.dp, top = 48.dp, bottom = 24.dp).testTag("info")
+        .onKeyEvent { e -> if (tiles && e.type == KeyEventType.KeyDown && e.key == Key.Back) { onClose(); true } else false },
 ) {
-    Text("${channel.number ?: channel.position + 1}", color = TitiColors.Accent, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-    Spacer(Modifier.width(21.dp))
-    Column(Modifier.weight(1f)) {
-        Text(channel.name, color = TitiColors.Text, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (program == null) {
-            Text(channel.groupName, color = TitiColors.TextMuted, fontSize = 15.sp, maxLines = 1)
-        } else {
-            Text("${clock(program.start)} – ${clock(program.end)}   ${program.title}", color = TitiColors.TextSoft, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            ProgressBar(program)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        ChannelTile(channel)
+        Spacer(Modifier.width(18.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(program?.title ?: channel.name, color = TitiColors.Text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (program != null) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("${clock(program.start)} – ${clock(program.end)}", color = TitiColors.TextMuted, fontSize = 14.sp)
+                    MiniProgress(program)
+                    Text(remaining(program), color = TitiColors.TextMuted, fontSize = 14.sp)
+                    Text(channel.name, color = TitiColors.TextMuted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            } else {
+                Text(channel.groupName, color = TitiColors.TextMuted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
+    }
+    if (program != null) WideProgress(program)
+    if (tiles) TilesRow(recents, onGuide, onHistory, onRecent)
+}
+
+/** Case carrée de la chaîne : son numéro en grand (les logos arriveront avec leur chargement). */
+@Composable
+private fun ChannelTile(channel: ChannelEntity) = Box(
+    Modifier.size(width = 96.dp, height = 60.dp).background(TitiColors.Surface, RoundedCornerShape(10.dp)),
+    contentAlignment = Alignment.Center,
+) {
+    Text("${channel.number ?: channel.position + 1}", color = TitiColors.Accent, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+}
+
+@Composable
+private fun MiniProgress(program: com.titi.feature.epg.EpgCell) = Box(Modifier.width(48.dp).height(3.dp).background(TitiColors.Border, RoundedCornerShape(2.dp))) {
+    Box(Modifier.fillMaxHeight().fillMaxWidth(fractionOf(program)).background(TitiColors.Text, RoundedCornerShape(2.dp)))
+}
+
+@Composable
+private fun WideProgress(program: com.titi.feature.epg.EpgCell) = Box(Modifier.padding(top = 14.dp).fillMaxWidth().height(3.dp).background(TitiColors.Border, RoundedCornerShape(2.dp))) {
+    Box(Modifier.fillMaxHeight().fillMaxWidth(fractionOf(program)).background(TitiColors.Accent, RoundedCornerShape(2.dp)))
+}
+
+/** Rangée de tuiles : Guide, Historique, puis une tuile par chaîne récente. Gauche / Droite pour choisir, OK pour lancer. */
+@Composable
+private fun TilesRow(recents: List<ChannelEntity>, onGuide: () -> Unit, onHistory: () -> Unit, onRecent: (ChannelEntity) -> Unit) {
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) { first.requestFocus() }
+    Row(Modifier.padding(top = 16.dp).testTag("tiles"), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Tile("Guide TV", Modifier.focusRequester(first), onGuide)
+        Tile("Historique", Modifier, onHistory)
+        recents.forEach { c -> Tile("${c.number ?: c.position + 1}  ${c.name}", Modifier, { onRecent(c) }) }
     }
 }
 
-/** Barre d'avancement du programme en cours. */
 @Composable
-private fun ProgressBar(program: com.titi.feature.epg.EpgCell) {
-    val now = System.currentTimeMillis()
-    val fraction = ((now - program.start).toFloat() / (program.end - program.start).coerceAtLeast(1)).coerceIn(0f, 1f)
-    Box(Modifier.padding(top = 6.dp).width(320.dp).height(3.dp).background(TitiColors.Border, RoundedCornerShape(2.dp))) {
-        Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(TitiColors.Accent, RoundedCornerShape(2.dp)))
+private fun Tile(label: String, modifier: Modifier, onClick: () -> Unit) = androidx.tv.material3.Surface(
+    onClick = onClick,
+    modifier = modifier.size(width = 130.dp, height = 72.dp),
+    shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(RoundedCornerShape(10.dp)),
+    scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = 1f),
+    colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
+        containerColor = TitiColors.Surface, focusedContainerColor = TitiColors.Text,
+        contentColor = TitiColors.TextSoft, focusedContentColor = TitiColors.Background,
+    ),
+) {
+    Box(Modifier.fillMaxSize().padding(10.dp), contentAlignment = Alignment.Center) {
+        Text(label, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
+
+private fun fractionOf(p: com.titi.feature.epg.EpgCell): Float =
+    ((System.currentTimeMillis() - p.start).toFloat() / (p.end - p.start).coerceAtLeast(1)).coerceIn(0f, 1f)
+
+/** Temps restant du programme : « 35 min » ou « 1 h 10 min ». */
+private fun remaining(p: com.titi.feature.epg.EpgCell): String {
+    val min = ((p.end - System.currentTimeMillis()) / 60_000).coerceAtLeast(0)
+    return if (min >= 60) "${min / 60} h ${min % 60} min" else "$min min"
+}
+
 
 private fun clock(t: Long): String = java.text.SimpleDateFormat("HH:mm", java.util.Locale.FRANCE).format(java.util.Date(t))
 

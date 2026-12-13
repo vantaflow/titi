@@ -19,6 +19,8 @@ data class PlaylistEntity(
     val enabled: Boolean = true,
     val sealedSecret: ByteArray,
     val activeGeneration: Int = 0,
+    /** Version affichée des films et séries : ils se chargent après les chaînes, à part (voir Importer.importXtreamVod). */
+    val activeVodGeneration: Int = 0,
     val lastUpdate: Long = 0,
     /** Dernière erreur de mise à jour, affichée à la personne ; null si la dernière a réussi. */
     val lastError: String? = null,

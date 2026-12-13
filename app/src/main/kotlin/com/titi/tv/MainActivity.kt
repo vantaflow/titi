@@ -73,10 +73,7 @@ class MainActivity : ComponentActivity() {
             val existing = withContext(Dispatchers.IO) { playerScreen(graph) }
             if (existing != null) {
                 screen = existing
-                launch(Dispatchers.IO) {
-                    refreshIfChanged(graph)
-                    graph.epgLoader().loadAll()
-                }
+                launch(Dispatchers.IO) { backgroundLoads(graph, refresh = true) }
                 return@launch
             }
             // Pas encore de chaînes : on affiche le code tout de suite, puis on attend l'arrivée d'une liste.
@@ -85,7 +82,7 @@ class MainActivity : ComponentActivity() {
             pairing.state.collect { state ->
                 if (state is PairingState.ListsReady) {
                     screen = loadLists(graph)
-                    launch(Dispatchers.IO) { graph.epgLoader().loadAll() }
+                    launch(Dispatchers.IO) { backgroundLoads(graph, refresh = false) }
                 }
             }
         }
@@ -133,12 +130,27 @@ class MainActivity : ComponentActivity() {
             }
         }
         LaunchedEffect(currentId) { nowOnAir = s.channels.firstOrNull { it.rowId.toString() == currentId }?.let { programNow(it) } }
+
+        // Suivi du visionnage : à chaque changement de chaîne, le temps passé sur la précédente est noté
+        // (chaînes récentes, historique, tri par temps de visionnage).
+        val tracker = remember { com.titi.core.data.WatchTracker(graph.db) { com.titi.core.data.WatchSettings() } }
+        var recents by remember { mutableStateOf<List<ChannelEntity>>(emptyList()) }
+        val watching = remember { mutableStateOf<Pair<ChannelEntity, Long>?>(null) }
+        LaunchedEffect(currentId) {
+            val now = System.currentTimeMillis()
+            watching.value?.let { (previous, since) -> withContext(Dispatchers.IO) { tracker.onWatched(previous, now - since, now) } }
+            watching.value = s.channels.firstOrNull { it.rowId.toString() == currentId }?.let { it to now }
+            recents = withContext(Dispatchers.IO) {
+                val byKey = s.channels.associateBy { it.playlistId to it.name }
+                graph.db.history().recents().mapNotNull { byKey[it.playlistId to it.channelName] }
+            }
+        }
         val programsFor: (List<ChannelEntity>, () -> Unit) -> ((Int) -> List<com.titi.feature.epg.EpgCell>) = { list, redraw ->
             com.titi.tv.app.ProgramsCache(graph.db, lifecycleScope, list, redraw)::programsOf
         }
         if (fullscreen) {
             val guide: (Int, () -> Unit) -> ((Int) -> List<com.titi.feature.epg.EpgCell>) = { _, redraw -> programsFor(s.channels, redraw) }
-            PlayerScreen(s.channels, zapper, lp, programsOf = guide, programNow = programNow, onExitFullscreen = { fullscreen = false }) { channel ->
+            PlayerScreen(s.channels, zapper, lp, programsOf = guide, programNow = programNow, onExitFullscreen = { fullscreen = false }, recents = recents) { channel ->
                 lp.play(urls.urlOf(channel, s.playlists.getValue(channel.playlistId)))
             }
         } else {
@@ -153,6 +165,16 @@ class MainActivity : ComponentActivity() {
                 onBack = { fullscreen = true },
             )
         }
+    }
+
+    /**
+     * Ce qui se charge en arrière-plan une fois le lecteur ouvert, dans cet ordre : listes changées sur le site,
+     * guide des programmes, puis films et séries (le plus long). Chaque bilan est écrit au journal (sans adresse).
+     */
+    private suspend fun backgroundLoads(graph: AppGraph, refresh: Boolean) {
+        if (refresh) refreshIfChanged(graph)
+        runCatching { graph.epgLoader().loadAll() }.onSuccess { it.forEach { line -> Log.i(TAG, "guide — $line") } }
+        runCatching { graph.listsLoader().loadVod() }.onSuccess { it.forEach { line -> Log.i(TAG, "VOD — $line") } }
     }
 
     /**

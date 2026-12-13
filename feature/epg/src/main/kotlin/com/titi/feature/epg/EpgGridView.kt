@@ -32,7 +32,7 @@ class EpgGridView(context: Context) : View(context) {
     var onBack: () -> Unit = {}
 
     private val density = resources.displayMetrics.density
-    private val channelColumn = 220 * density
+    private val channelColumn = 200 * density
     private val headerHeight = 40 * density
     private var layout = newLayout()
 
@@ -53,7 +53,7 @@ class EpgGridView(context: Context) : View(context) {
     private val focusPaint = Paint().apply { color = Color.parseColor("#FFB000") }
     private val nowPaint = Paint().apply { color = Color.parseColor("#FFB000"); strokeWidth = 2 * density }
     private val focusRowPaint = Paint().apply { color = Color.parseColor("#232934") }
-    private val text = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#F2F4F7"); textSize = 15 * density }
+    private val text = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#F2F4F7"); textSize = 14 * density }
     private val textOnFocus = TextPaint(text).apply { color = Color.parseColor("#0E1116") }
     private val muted = TextPaint(text).apply { color = Color.parseColor("#A9B1BD"); textSize = 13 * density }
     private val rect = RectF()
@@ -63,7 +63,7 @@ class EpgGridView(context: Context) : View(context) {
         isFocusableInTouchMode = true
     }
 
-    private fun newLayout() = EpgLayout(pixelsPerMinute = 5 * density, rowHeight = 52 * density, programsOf = programsOf)
+    private fun newLayout() = EpgLayout(pixelsPerMinute = 5 * density, rowHeight = 42 * density, programsOf = programsOf)
 
     /** Place la case visée sur une chaîne, à l'heure actuelle (ouverture du guide depuis le lecteur). */
     fun focusOn(row: Int) {
