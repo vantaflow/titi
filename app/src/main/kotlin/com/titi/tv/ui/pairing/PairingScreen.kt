@@ -49,7 +49,6 @@ fun PairingScreen(state: PairingState, siteUrl: String, onRetry: () -> Unit) {
                     is PairingState.ListsReady -> Text("Liste reçue. Chargement…", color = TitiColors.Text, fontSize = 21.sp)
                 }
             }
-            }
         }
     }
 }
