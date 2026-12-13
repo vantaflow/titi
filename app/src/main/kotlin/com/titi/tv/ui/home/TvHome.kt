@@ -61,8 +61,6 @@ import com.titi.feature.epg.EpgGridView
 import com.titi.feature.epg.EpgRow
 import com.titi.tv.ui.theme.TitiColors
 
-/** Choix « toutes les chaînes » dans la colonne des groupes. */
-private const val ALL = ""
 
 /**
  * Écran principal (chaînes et guide), affiché quand on quitte le plein écran avec Retour :
@@ -88,20 +86,32 @@ fun TvHome(
     onSearch: () -> Unit,
     onSettings: () -> Unit,
     onVod: () -> Unit,
+    /** Chaînes telles que la personne les a organisées (favoris, groupes perso, masquage, noms, tris). */
+    catalog: com.titi.core.data.ChannelCatalog,
+    organize: OrganizeActions,
 ) {
     val current = channels.firstOrNull { it.rowId.toString() == currentId }
-    val groups = remember(channels) { listOf(ALL) + channels.map { it.groupName }.distinct() }
-    var group by remember { mutableStateOf(current?.groupName ?: ALL) }
+    // Les chaînes masquées se montrent seulement en mode « Gérer la visibilité ».
+    var hiddenShown by remember { mutableStateOf(false) }
+    val groups = remember(catalog, hiddenShown) { catalog.groups(includeHidden = hiddenShown) }
+    var groupKey by remember { mutableStateOf(current?.let { "group:${it.playlistId}|${it.groupName}" } ?: "all") }
+    val group = groups.firstOrNull { it.key == groupKey } ?: groups.first()
+    var overlay by remember { mutableStateOf<OrganizeOverlay?>(null) }
     val groupsFocus = remember { FocusRequester() }
     // Programme choisi dans le guide : affiché en entier en haut (le guide, lui, coupe les titres longs).
     var focusedChannel by remember { mutableStateOf<ChannelEntity?>(null) }
     var focusedProgram by remember { mutableStateOf<EpgCell?>(null) }
-    val shown = remember(channels, group) { if (group == ALL) channels else channels.filter { it.groupName == group } }
+    val shown = remember(catalog, group, hiddenShown) { catalog.channelsIn(group, includeHidden = hiddenShown) }
 
     // Retour est géré par l'activité (BackHandler) : il marche même quand aucun élément n'a le focus.
+    Box(Modifier.fillMaxSize()) {
     Row(Modifier.fillMaxSize().background(TitiColors.Background)) {
         Rail(onSearch, onSettings, onVod)
-        GroupColumn(playlistName, groups, group, groupsFocus, onPick = { group = it })
+        GroupColumn(
+            playlistName, groups, group.key, groupsFocus,
+            onPick = { groupKey = it.key },
+            onLongPick = { g -> overlay = groupMenu(g, catalog.channelsIn(g, hiddenShown), hiddenShown, { hiddenShown = !hiddenShown }, organize) { overlay = it } },
+        )
         Column(Modifier.fillMaxHeight().weight(1f).padding(start = 12.dp, top = 18.dp, end = 0.dp)) {
             PreviewAndInfo(focusedChannel ?: current, player, if (focusedChannel != null) focusedProgram else nowOnAir)
             Spacer(Modifier.height(12.dp))
@@ -110,8 +120,12 @@ fun TvHome(
                 onExitLeft = { groupsFocus.requestFocus() },
                 onFocusMoved = { channel, program -> focusedChannel = channel; focusedProgram = program },
                 modifier = Modifier.weight(1f),
+                nameOf = catalog::nameOf,
+                onLongPick = { c -> overlay = channelMenu(c, group, catalog, organize) { overlay = it } },
             )
         }
+    }
+    OrganizeLayer(overlay, catalog, organize) { overlay = null }
     }
 }
 
@@ -151,8 +165,16 @@ private fun RailIcon(icon: ImageVector, label: String, selected: Boolean, onClic
 
 /** Colonne des groupes : nom de la liste en tête, « Toutes les chaînes », puis les groupes du fournisseur. */
 @Composable
-private fun GroupColumn(playlistName: String, groups: List<String>, selected: String, focus: FocusRequester, onPick: (String) -> Unit) {
-    val state = rememberLazyListState(initialFirstVisibleItemIndex = (groups.indexOf(selected) - 4).coerceAtLeast(0))
+private fun GroupColumn(
+    playlistName: String,
+    groups: List<com.titi.core.data.CatalogGroup>,
+    selected: String,
+    focus: FocusRequester,
+    onPick: (com.titi.core.data.CatalogGroup) -> Unit,
+    /** OK long : menu du groupe (renommer, masquer, trier, réorganiser…). */
+    onLongPick: (com.titi.core.data.CatalogGroup) -> Unit,
+) {
+    val state = rememberLazyListState(initialFirstVisibleItemIndex = (groups.indexOfFirst { it.key == selected } - 4).coerceAtLeast(0))
     Column(Modifier.fillMaxHeight().width(200.dp).padding(top = 18.dp)) {
         Row(Modifier.padding(horizontal = 18.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(playlistName, color = TitiColors.Text, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
@@ -163,15 +185,16 @@ private fun GroupColumn(playlistName: String, groups: List<String>, selected: St
                 var focused by remember { mutableStateOf(false) }
                 Surface(
                     onClick = { onPick(g) },
+                    onLongClick = { onLongPick(g) },
                     // Le groupe affiché reçoit le focus quand on arrive du guide avec Gauche.
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).onFocusChanged { focused = it.hasFocus }
-                        .then(if (g == selected) Modifier.focusRequester(focus) else Modifier),
+                        .then(if (g.key == selected) Modifier.focusRequester(focus) else Modifier),
                     shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(8.dp)),
                     scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
                     colors = ClickableSurfaceDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = TitiColors.Text,
-                        contentColor = if (g == selected) TitiColors.Accent else TitiColors.TextSoft, focusedContentColor = TitiColors.Background),
+                        contentColor = if (g.key == selected) TitiColors.Accent else if (g.hidden) TitiColors.TextMuted else TitiColors.TextSoft, focusedContentColor = TitiColors.Background),
                 ) {
-                    MarqueeText(if (g == ALL) "Toutes les chaînes" else g, 13, focused, Modifier.padding(start = 22.dp, end = 12.dp, top = 6.dp, bottom = 6.dp))
+                    MarqueeText(if (g.hidden) "${g.label}  (masqué)" else g.label, 13, focused, Modifier.padding(start = 22.dp, end = 12.dp, top = 6.dp, bottom = 6.dp))
                 }
             }
         }
@@ -230,6 +253,8 @@ private fun GuideGrid(
     onExitLeft: () -> Unit,
     onFocusMoved: (ChannelEntity?, EpgCell?) -> Unit,
     modifier: Modifier,
+    nameOf: (ChannelEntity) -> String = { it.name },
+    onLongPick: (ChannelEntity) -> Unit = {},
 ) {
     val accent = TitiColors.Accent
     val focus = remember { FocusRequester() }
@@ -243,11 +268,12 @@ private fun GuideGrid(
             view.playingRow = channels.indexOfFirst { it.rowId.toString() == currentId }
             if (view.tag !== channels) {
                 view.tag = channels
-                view.rows = channels.map { EpgRow("${it.number ?: it.position + 1}", it.name) }
+                view.rows = channels.map { EpgRow("${it.number ?: it.position + 1}", nameOf(it)) }
                 view.programsOf = programsOf(channels) { view.postInvalidate() }
                 val logos = com.titi.tv.app.LogoCache(context) { view.postInvalidate() }
                 view.logoOf = { row -> logos.logoOf(channels.getOrNull(row)?.logo) }
                 view.onPick = { row, cell -> channels.getOrNull(row)?.let { onPick(it, cell) } }
+                view.onLongPick = { row, _ -> channels.getOrNull(row)?.let(onLongPick) }
                 view.onBack = onBack
                 view.onExitLeft = onExitLeft
                 view.onFocusMoved = { row, cell -> onFocusMoved(channels.getOrNull(row), cell) }

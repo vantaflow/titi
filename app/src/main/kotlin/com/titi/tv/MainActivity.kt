@@ -178,6 +178,40 @@ class MainActivity : ComponentActivity() {
         var favoriteIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
         LaunchedEffect(s) { favoriteIds = withContext(Dispatchers.IO) { com.titi.core.data.Library(graph.db).favorites().map { it.rowId }.toSet() } }
         val currentChannel = s.channels.firstOrNull { it.rowId.toString() == currentId }
+        // Catalogue des chaînes organisé par la personne ; rechargé après chaque action (catalogVersion).
+        val sortPrefs = remember { getSharedPreferences("titi-sorts", MODE_PRIVATE) }
+        var catalogVersion by remember { mutableStateOf(0) }
+        var catalog by remember { mutableStateOf<com.titi.core.data.ChannelCatalog?>(null) }
+        LaunchedEffect(s, catalogVersion) { catalog = withContext(Dispatchers.IO) { com.titi.tv.app.CatalogLoader.load(graph.db, s.channels, sortPrefs) } }
+        val organizer = remember { com.titi.core.data.ChannelOrganizer(graph.db) }
+        val library = remember { com.titi.core.data.Library(graph.db) }
+        // Chaque action d'organisation passe par la base puis recharge le catalogue.
+        fun organizeAction(block: suspend () -> Unit) {
+            lifecycleScope.launch { withContext(Dispatchers.IO) { block() }; catalogVersion++ }
+        }
+        val organize = com.titi.tv.ui.home.OrganizeActions(
+            toggleFavorite = { c -> organizeAction { library.toggleFavorite(c) } },
+            setHidden = { c, h -> organizeAction { organizer.setChannelHidden(c, h) } },
+            rename = { c, name -> organizeAction { organizer.renameChannel(c, name) } },
+            copyTo = { id, c -> organizeAction { library.copyToGroup(id, listOf(c)) } },
+            createGroup = { name, first -> organizeAction { val id = library.createGroup(name.ifBlank { "Mon groupe" }); first?.let { library.copyToGroup(id, listOf(it)) } } },
+            removeFrom = { id, c -> organizeAction { library.removeFromGroup(id, c) } },
+            renameGroup = { g, name ->
+                organizeAction {
+                    if (g.kind == com.titi.core.data.CatalogKind.CUSTOM) name?.takeIf { it.isNotBlank() }?.let { library.renameGroup(g.name, it) }
+                    else g.playlistId?.let { organizer.renameGroup(it, g.name, name) }
+                }
+            },
+            setGroupHidden = { g, h -> organizeAction { g.playlistId?.let { organizer.setGroupHidden(it, g.name, h) } } },
+            deleteGroup = { g -> organizeAction { library.deleteGroup(g.name) } },
+            sortGroup = { g, sort -> sortPrefs.edit().apply { if (sort == null) remove(g.key) else putString(g.key, sort.name) }.apply(); catalogVersion++ },
+            sortOf = { g -> com.titi.tv.app.CatalogLoader.sortOf(sortPrefs.getString(g.key, null)) },
+            saveOrder = { g, list ->
+                sortPrefs.edit().putString(g.key, com.titi.core.data.ChannelSort.MANUAL.name).apply()
+                organizeAction { organizer.setManualOrder(list) }
+            },
+            resetPositions = { g -> organizeAction { g.playlistId?.let { organizer.resetPositions(it, g.name) } } },
+        )
         val actions = com.titi.tv.ui.player.PlayerActions(
             replayStart = replayRequest?.takeIf { it.first == currentId }?.second,
             watchedAt = { replayRequest?.takeIf { it.first == currentId }?.let { it.second + lp.exo.currentPosition } ?: System.currentTimeMillis() },
@@ -212,6 +246,7 @@ class MainActivity : ComponentActivity() {
                 lifecycleScope.launch {
                     val on = withContext(Dispatchers.IO) { com.titi.core.data.Library(graph.db).toggleFavorite(c) }
                     favoriteIds = if (on) favoriteIds + c.rowId else favoriteIds - c.rowId
+                    catalogVersion++
                     toast(if (on) "Ajoutée aux favoris" else "Retirée des favoris")
                 }
             },
@@ -294,6 +329,13 @@ class MainActivity : ComponentActivity() {
                 siteUrl = graph.siteUrl,
                 version = BuildConfig.VERSION_NAME,
                 listSummary = "${s.playlists.size} liste(s)  ·  ${s.channels.size} chaînes",
+                channels = com.titi.tv.ui.settings.ChannelsSettings(
+                    globalSort = com.titi.tv.app.CatalogLoader.sortOf(sortPrefs.getString("*", null)) ?: com.titi.core.data.ChannelSort.PLAYLIST,
+                    onGlobalSort = { sortPrefs.edit().putString("*", it.name).apply(); catalogVersion++ },
+                    hiddenGroups = catalog?.groups(includeHidden = true)?.filter { it.hidden }.orEmpty(),
+                    onUnhide = { g -> organizeAction { g.playlistId?.let { organizer.setGroupHidden(it, g.name, false) } } },
+                    onResetWatchTime = { organizeAction { organizer.resetWatchTime() } },
+                ),
                 player = playerSettings,
                 onPlayer = { p ->
                     playerSettings = p
@@ -312,6 +354,8 @@ class MainActivity : ComponentActivity() {
                 onBack = { mode = Mode.HOME },
             )
         } else {
+            // L'écran principal attend le catalogue (quelques dixièmes de seconde au démarrage).
+            catalog?.let { cat ->
             TvHome(
                 playlistName = s.playlists.values.firstOrNull()?.name ?: "TITI",
                 channels = s.channels,
@@ -327,7 +371,10 @@ class MainActivity : ComponentActivity() {
                 onSearch = { mode = Mode.SEARCH },
                 onSettings = { mode = Mode.SETTINGS },
                 onVod = { mode = Mode.VOD },
+                catalog = cat,
+                organize = organize,
             )
+            }
         }
     }
 

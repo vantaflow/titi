@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
@@ -76,6 +77,8 @@ fun SettingsScreen(
     onStartScreen: (StartScreen) -> Unit,
     player: com.titi.core.player.PlayerSettings,
     onPlayer: (com.titi.core.player.PlayerSettings) -> Unit,
+    /** Rubrique « Chaînes » : tri général, groupes masqués à réafficher, remise à zéro du temps de visionnage. */
+    channels: ChannelsSettings = ChannelsSettings(),
     onBack: () -> Unit,
 ) {
     var playerNow by remember { mutableStateOf(player) }
@@ -101,6 +104,7 @@ fun SettingsScreen(
             },
         ),
         ("Lecture" to Icons.Filled.PlayArrow) to playerRows(playerNow, { playerNow = it; onPlayer(it) }, { choice = it }),
+        ("Chaînes" to Icons.Filled.Menu) to channelsRows(channels, { choice = it }, { m -> message = m }),
         ("Apparence" to Icons.Filled.Star) to listOf(
             SettingRow("Couleur d'accent", TitiColors.accentName) {
                 choice = Choice("Couleur d'accent", ACCENTS.map { it.first }, TitiColors.accentName, { n -> ACCENTS.firstOrNull { it.first == n }?.second }) {
