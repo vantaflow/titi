@@ -32,14 +32,12 @@ object PlayerFactory {
             setMediaCodecSelector(selector(s))
         }
 
-    fun trackSelector(context: Context, s: PlayerSettings): DefaultTrackSelector = DefaultTrackSelector(context).apply {
-        setParameters(
-            buildUponParameters()
-                .setTunnelingEnabled(s.tunneling)
-                .apply { if (s.preferSurround) setPreferredAudioMimeTypes(MimeTypes.AUDIO_E_AC3, MimeTypes.AUDIO_AC3, MimeTypes.AUDIO_DTS) },
-                // Sous-titres pour toutes les chaînes : choisis d'office dans la langue du système, s'il y en a.
-                .apply { if (s.subtitlesAll) setPreferredTextLanguage(java.util.Locale.getDefault().language).setSelectUndeterminedTextLanguage(true) },
-        )
+    fun trackSelector(context: Context, s: PlayerSettings): DefaultTrackSelector {
+        val builder = DefaultTrackSelector.Parameters.Builder(context).setTunnelingEnabled(s.tunneling)
+        if (s.preferSurround) builder.setPreferredAudioMimeTypes(MimeTypes.AUDIO_E_AC3, MimeTypes.AUDIO_AC3, MimeTypes.AUDIO_DTS)
+        // Sous-titres pour toutes les chaînes : choisis d'office dans la langue du système, s'il y en a.
+        if (s.subtitlesAll) builder.setPreferredTextLanguage(java.util.Locale.getDefault().language).setSelectUndeterminedTextLanguage(true)
+        return DefaultTrackSelector(context, builder.build())
     }
 
     /** Décodeurs logiciels d'abord pour les types demandés, matériels sinon. */

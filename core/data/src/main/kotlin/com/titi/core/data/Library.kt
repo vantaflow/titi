@@ -55,6 +55,11 @@ class Library(private val db: TitiDatabase, private val clock: () -> Long = Syst
         for (c in channels) dao.removeMember(fromGroupId, c.playlistId, c.name)
     }
 
+    /** Retire une chaîne d'un groupe personnalisé (elle reste dans sa liste). */
+    suspend fun removeFromGroup(groupId: String, channel: ChannelEntity) = dao.removeMember(groupId, channel.playlistId, channel.name)
+
+    suspend fun groups(): List<CustomGroupEntity> = dao.groups()
+
     /** Chaînes du groupe, limitées aux listes choisies pour lui. */
     suspend fun groupChannels(groupId: String): List<ChannelEntity> {
         val allowed = dao.group(groupId)?.playlistIds?.split(',')?.filter { it.isNotBlank() }.orEmpty()

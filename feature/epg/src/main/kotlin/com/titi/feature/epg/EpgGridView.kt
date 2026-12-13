@@ -28,6 +28,8 @@ class EpgGridView(context: Context) : View(context) {
         set(value) { field = value; layout = newLayout(); invalidate() }
     var now: () -> Long = System::currentTimeMillis
     var onPick: (row: Int, cell: EpgCell?) -> Unit = { _, _ -> }
+    /** OK long : menu de la chaîne (favoris, masquer, renommer, groupes…). */
+    var onLongPick: (row: Int, cell: EpgCell?) -> Unit = { _, _ -> }
     /** Retour : fermer le guide. */
     var onBack: () -> Unit = {}
     /**
@@ -103,19 +105,41 @@ class EpgGridView(context: Context) : View(context) {
             KeyEvent.KEYCODE_DPAD_UP -> EpgMove.UP
             KeyEvent.KEYCODE_DPAD_DOWN -> EpgMove.DOWN
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
-                onPick(focus.row, layout.cellAt(focus.row, focus.time)); return true
+                // OK se décide au relâchement : appui court = regarder, appui long = menu de la chaîne.
+                centerDown = true; event.startTracking(); return true
             }
             else -> return super.onKeyDown(keyCode, event)
         }
         if (rows.isEmpty()) return true
         val exit = onExitLeft
-        if (move == EpgMove.LEFT && exit != null && focus.time <= now()) {
+        // Gauche à l'heure actuelle sort vers les groupes ; Gauche maintenu remonte vers les programmes passés (replay).
+        if (move == EpgMove.LEFT && exit != null && focus.time <= now() && event.repeatCount == 0) {
             exit()
             return true
         }
         focus = layout.move(focus, move, rows.size)
         keepFocusVisible()
         invalidate()
+        return true
+    }
+
+    /** Vrai entre l'appui et le relâchement de OK sur le guide (un relâchement venu d'ailleurs est ignoré). */
+    private var centerDown = false
+
+    override fun onKeyLongPress(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode != KeyEvent.KEYCODE_DPAD_CENTER && keyCode != KeyEvent.KEYCODE_ENTER) return super.onKeyLongPress(keyCode, event)
+        if (rows.isNotEmpty()) onLongPick(focus.row, layout.cellAt(focus.row, focus.time))
+        return true
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode != KeyEvent.KEYCODE_DPAD_CENTER && keyCode != KeyEvent.KEYCODE_ENTER) return super.onKeyUp(keyCode, event)
+        // Un appui long a déjà ouvert le menu (événement marqué « annulé ») : rien de plus.
+        val wasDown = centerDown
+        centerDown = false
+        if (wasDown && !event.isCanceled && event.flags and KeyEvent.FLAG_CANCELED_LONG_PRESS == 0 && rows.isNotEmpty()) {
+            onPick(focus.row, layout.cellAt(focus.row, focus.time))
+        }
         return true
     }
 
