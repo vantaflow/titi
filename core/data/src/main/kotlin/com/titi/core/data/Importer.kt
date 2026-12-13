@@ -50,6 +50,25 @@ class Importer(private val db: TitiDatabase) {
     }
 
     /**
+     * Importe les chaînes d'un portail Stalker. L'adresse gardée est « stalker:<cmd> » : le vrai lien, souvent
+     * temporaire, est demandé au portail au moment de la lecture (create_link).
+     */
+    suspend fun importStalker(
+        playlistId: String,
+        client: com.titi.core.parse.StalkerClient,
+        now: Long,
+        afterBatch: suspend (written: Int) -> Unit = {},
+    ): ImportResult = importChannels(playlistId, now, afterBatch) { generation ->
+        client.channels().asSequence().filterNot { Separators.isSeparator(it.name) }.mapIndexed { i, ch ->
+            ChannelEntity(
+                playlistId = playlistId, generation = generation, position = i, name = ch.name, groupName = ch.genre ?: NO_GROUP,
+                number = ch.number, urlTemplate = STALKER_PREFIX + ch.cmd, tvgId = null, logo = ch.logo,
+                catchupMode = null, catchupDays = 0,
+            )
+        }
+    }
+
+    /**
      * Films puis séries d'un compte Xtream, chargés APRÈS les chaînes (un catalogue de VOD peut compter des dizaines
      * de milliers de titres : les chaînes ne doivent pas l'attendre). Même principe de version de secours que les
      * chaînes : la nouvelle VOD ne remplace l'ancienne qu'une fois entièrement écrite.
@@ -178,5 +197,7 @@ class Importer(private val db: TitiDatabase) {
     companion object {
         const val BATCH_SIZE = 2_000
         const val NO_GROUP = "Sans groupe"
+        /** Début de l'adresse d'une chaîne de portail Stalker (lien demandé à la lecture). */
+        const val STALKER_PREFIX = "stalker:"
     }
 }

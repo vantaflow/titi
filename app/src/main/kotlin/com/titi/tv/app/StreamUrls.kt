@@ -19,6 +19,26 @@ class StreamUrls(private val box: SecretBox) {
     /** Adresse complète d'un modèle d'adresse ({u}/{p}) de la liste : film, épisode… */
     fun urlOf(template: String, playlist: PlaylistEntity): String = credentialsOf(playlist).unmask(template)
 
+    private val stalker = HashMap<String, com.titi.core.parse.StalkerClient>()
+
+    /**
+     * Adresse prête à lire : celle de `urlOf`, sauf pour une chaîne de portail Stalker (« stalker:<cmd> ») dont le
+     * lien, souvent temporaire, est demandé au portail à ce moment-là (réseau : hors du fil principal).
+     */
+    suspend fun playable(channel: ChannelEntity, playlist: PlaylistEntity, http: okhttp3.OkHttpClient): String {
+        val url = urlOf(channel, playlist)
+        if (!url.startsWith(com.titi.core.data.Importer.STALKER_PREFIX)) return url
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val client = synchronized(stalker) {
+                stalker.getOrPut(playlist.id) {
+                    val secret = JSONObject(String(box.open(playlist.sealedSecret)))
+                    com.titi.core.parse.StalkerClient(secret.optString("url"), secret.optString("mac"), http)
+                }
+            }
+            client.createLink(url.removePrefix(com.titi.core.data.Importer.STALKER_PREFIX))
+        }
+    }
+
     /** Identifiants de la liste, en mémoire seulement (pour interroger le fournisseur : fiches, épisodes). */
     fun credentials(playlist: PlaylistEntity): Credentials = credentialsOf(playlist)
 

@@ -196,7 +196,7 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(currentId, replayRequest, lp) {
             val c = s.channels.firstOrNull { it.rowId.toString() == currentId } ?: return@LaunchedEffect
             val playlist = s.playlists.getValue(c.playlistId)
-            val live = urls.urlOf(c, playlist)
+            val live = runCatching { urls.playable(c, playlist, graph.http) }.getOrElse { urls.urlOf(c, playlist) }
             val request = replayRequest?.takeIf { it.first == currentId }
             if (replayRequest != null && request == null) replayRequest = null
             if (mode != Mode.VOD_PLAYER) {
@@ -360,7 +360,10 @@ class MainActivity : ComponentActivity() {
             // En revenant d'un film vers la TV, la chaîne en cours est relancée.
             if (relaunchLive && (mode == Mode.HOME || mode == Mode.FULLSCREEN)) {
                 relaunchLive = false
-                s.channels.firstOrNull { it.rowId.toString() == currentId }?.let { c -> lp.play(urls.urlOf(c, s.playlists.getValue(c.playlistId))) }
+                s.channels.firstOrNull { it.rowId.toString() == currentId }?.let { c ->
+                    val p = s.playlists.getValue(c.playlistId)
+                    lp.play(runCatching { urls.playable(c, p, graph.http) }.getOrElse { urls.urlOf(c, p) })
+                }
             }
         }
         if (inPip) {
@@ -385,7 +388,7 @@ class MainActivity : ComponentActivity() {
                     nameOf = { catalog?.nameOf(it) ?: it.name },
                     maxTiles = com.titi.core.player.Multiview.maxTiles(decoders, connections = null),
                     newPlayer = { com.titi.core.player.PlayerFactory.simplePlayer(this, graph.http) },
-                    urlOf = { c -> urls.urlOf(c, s.playlists.getValue(c.playlistId)) },
+                    urlOf = { c -> urls.playable(c, s.playlists.getValue(c.playlistId), graph.http) },
                     onFullscreen = { c -> zapper.select(c.rowId.toString()); mode = Mode.FULLSCREEN },
                     onExit = { mode = Mode.FULLSCREEN },
                 )

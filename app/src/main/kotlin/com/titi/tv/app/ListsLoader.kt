@@ -49,7 +49,7 @@ class ListsLoader(
     private suspend fun import(list: RemoteList, progress: suspend (Int) -> Unit): ImportResult = when (list.kind) {
         ListKind.XTREAM -> importXtream(list.id, list.url.trimEnd('/'), Credentials(list.username, list.password), progress)
         ListKind.M3U -> importM3uOrXtream(list, progress)
-        ListKind.STALKER -> ImportResult(0, 0, "les portails Stalker arrivent dans une prochaine version")
+        ListKind.STALKER -> Importer(db).importStalker(list.id, com.titi.core.parse.StalkerClient(list.url, list.mac, http), clock(), progress)
     }
 
     /**

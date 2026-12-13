@@ -43,6 +43,7 @@ import com.titi.core.player.Multiview
 import com.titi.tv.ui.common.Choice
 import com.titi.tv.ui.common.ChoicePanel
 import com.titi.tv.ui.theme.TitiColors
+import kotlinx.coroutines.launch
 
 /** Une vignette : sa chaîne, son lecteur, et un message si elle n'a pas pu s'ouvrir. */
 private class Tile(val channel: ChannelEntity, val player: ExoPlayer) {
@@ -62,7 +63,8 @@ fun MultiviewScreen(
     nameOf: (ChannelEntity) -> String,
     maxTiles: Int,
     newPlayer: () -> ExoPlayer,
-    urlOf: (ChannelEntity) -> String,
+    /** Adresse prête à lire (peut interroger le portail : fonction suspendue). */
+    urlOf: suspend (ChannelEntity) -> String,
     onFullscreen: (ChannelEntity) -> Unit,
     onExit: () -> Unit,
 ) {
@@ -70,6 +72,7 @@ fun MultiviewScreen(
     var selected by mutableIntStateOf(0).let { remember { it } }
     var choice by remember { mutableStateOf<Choice?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
 
     fun open(c: ChannelEntity): Tile {
         val p = newPlayer()
@@ -77,9 +80,12 @@ fun MultiviewScreen(
         p.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) { tile.error = "Impossible d'ouvrir cette chaîne (${error.errorCodeName})" }
         })
-        p.setMediaItem(MediaItem.fromUri(urlOf(c)))
-        p.prepare()
-        p.playWhenReady = true
+        scope.launch {
+            val url = runCatching { urlOf(c) }.getOrElse { tile.error = "Impossible d'ouvrir cette chaîne"; return@launch }
+            p.setMediaItem(MediaItem.fromUri(url))
+            p.prepare()
+            p.playWhenReady = true
+        }
         return tile
     }
 

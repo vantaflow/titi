@@ -63,7 +63,7 @@ class RecordingService : Service() {
         }
         dao.upsertRecording(r.copy(state = RecordingState.RECORDING, file = target.location, note = target.note))
         Log.i("TITI", "enregistrement : début (${r.title})")
-        val result = runCatching { target.use { StreamRecorder(graph.http).record(StreamUrls(graph.secretBox).urlOf(channel, playlist), it.out, until = r.end) } }
+        val result = runCatching { target.use { StreamRecorder(graph.http).record(StreamUrls(graph.secretBox).playable(channel, playlist, graph.http), it.out, until = r.end) } }
         val latest = dao.recording(id) ?: return
         val state = when {
             latest.state == RecordingState.CANCELED -> RecordingState.CANCELED

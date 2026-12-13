@@ -13,5 +13,6 @@ dependencies {
     compileOnly(libs.xmlpull)
     testImplementation(libs.kxml2)
     testImplementation(libs.junit)
+    testImplementation(libs.mockwebserver)
     testImplementation(project(":core:testing"))
 }
