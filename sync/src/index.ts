@@ -4,8 +4,9 @@ import { authDevice, createDeviceRoute } from "./devices";
 import type { Env } from "./env";
 import { json, withSecurity } from "./http";
 import { deviceListsRoute } from "./lists";
-import { codePage, listsPlaceholderPage } from "./pages";
+import { codePage } from "./pages";
 import { clearSessionCookie, readSession } from "./session";
+import { listsSiteRoute } from "./site-lists";
 
 const notAllowed = () => json({ error: "method_not_allowed" }, 405);
 const unauthorized = () => json({ error: "unauthorized" }, 401);
@@ -32,9 +33,9 @@ async function siteRoute(req: Request, env: Env, now: number, p: string, m: stri
   if (p === "/") return m === "GET" || m === "HEAD" ? codePage({ code: normalizeCode(new URL(req.url).searchParams.get("c")) ?? "" }) : notAllowed();
   if (p === "/session") return m === "POST" ? openSessionRoute(req, env, now) : notAllowed();
   if (p === "/deconnexion") return m === "POST" ? seeOther("/", clearSessionCookie()) : notAllowed();
-  if (p === "/listes") {
+  if (p === "/listes" || p.startsWith("/listes/")) {
     const s = await readSession(req, env, now);
-    return s ? listsPlaceholderPage() : seeOther("/");
+    return s ? listsSiteRoute(req, env, s.deviceId, p, now) : seeOther("/");
   }
   return json({ error: "not_found" }, 404);
 }

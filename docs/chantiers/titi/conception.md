@@ -45,6 +45,7 @@ les décisions de réalisation.
 - D-28 : **Quota GitHub Actions** (offre gratuite : 2 000 min/mois pour les dépôts privés) : JVM + lint ≈ 6 min par push (annulation des exécutions dépassées, cache Gradle), émulateur ≈ 25 min seulement par release ; budget visé < 1 500 min/mois. Au-delà, rendre le dépôt public n'est pas une option (privé) : on réduit les passages émulateur.
 - D-29 : **Recherche** : FTS4 avec `tokenize=unicode61 "remove_diacritics=2"` dès le schéma.
 - D-30 : **Ordre des lots** = spec §9 ; v1 utilisable au quotidien = fin du lot 5 (direct, guide, groupes, favoris, replay).
+- D-31 : **Code simple et bien expliqué** (consigne du propriétaire, 2026-12-13) : en-tête de fichier qui dit à quoi il sert, commentaire en français sur chaque fonction exportée et sur chaque règle non évidente, fonctions courtes, noms parlants, aucune astuce ni abstraction inutile. Contrôlé à chaque story et à la vérification finale.
 
 ## 3. Composants, données, intégrations
 
