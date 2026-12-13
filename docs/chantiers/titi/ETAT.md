@@ -1,4 +1,4 @@
-# TITI — état au 2026-12-13 (soir)
+# TITI — état au 2026-12-13 (fin de soirée, version 0.7.3)
 
 ## Ce qui marche, vérifié sur la box (Mecool, 192.168.0.184, Android 14)
 
@@ -23,13 +23,17 @@
 
 `gh release download vX.Y.Z -R vantaflow/titi -p 'titi-X.Y.Z.apk'` puis `adb -s 192.168.0.184:5555 install -r titi-X.Y.Z.apk`.
 
-## Reste à faire (stories ouvertes, par priorité)
+## Ajouté le 2026-12-13 au soir (0.5 → 0.7.3)
 
-1. Logos dans le guide (vue sur mesure), favoris à l'écran (OK long), « Ma liste », historique complet.
-2. Replay (touches et menu des programmes passés), pistes audio / sous-titres, formats d'image, minuterie.
-3. Multi-vue, enregistrements, rappels, télécommande réglable, apparence (couleur d'accent), contrôle parental à l'écran.
-4. Proposition de mise à jour automatique dans l'appli (le canal existe), sauvegarde, démarrage auto.
-5. Portail Stalker, SMB, mesures de vitesse, tour visuel final, version 1.0.
+Replay et lecteur complet, organisation des chaînes (favoris, groupes perso, masquage, noms, tris), enregistrements et
+rappels (SMB compris), multi-vue et image dans l'image, télécommande réglable, contrôle parental, apparence, sauvegarde,
+mise à jour dans l'appli, portail Stalker, Ma liste, épisode suivant, listes activables. Détail par story dans journal.md.
+
+## Reste à faire
+
+1. Tour complet sur la box de la 0.7.3 (reporté : box en veille), puis version 1.0 (S-32 : mesures de vitesse).
+2. Écarts assumés : langue anglaise, décalage audio, correction Amlogic, replay et VOD des portails Stalker, logos du
+   guide ou d'un dossier, options de liste côté télé (connexions max, VOD seule, décalage, proxy UDP).
 
 ## Points connus
 
