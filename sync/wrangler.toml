@@ -6,8 +6,11 @@ routes = [{ pattern = "titi.ipitivi.com", custom_domain = true }]
 
 # Secrets (wrangler secret put) : SEAL_KEY, PEPPER, SESSION_SECRET, RELEASE_TOKEN. Jamais ici.
 
-[[d1_databases]]
-binding = "DB"
-database_name = "titi_sync"
-database_id = "00000000-0000-0000-0000-000000000000"
-migrations_dir = "migrations"
+# Toutes les données vivent dans le SQLite d'un Durable Object (le compte a atteint sa limite de bases D1).
+[[durable_objects.bindings]]
+name = "TITI_STORE"
+class_name = "TitiStore"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["TitiStore"]

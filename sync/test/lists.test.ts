@@ -1,8 +1,7 @@
 import { SELF } from "cloudflare:test";
-import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { parseListForm } from "../src/lists";
-import { BASE, auth, get, newDevice, postForm, sessionFor, type Dev } from "./helpers";
+import { DB, BASE, auth, get, newDevice, postForm, sessionFor, type Dev } from "./helpers";
 
 const form = (o: Record<string, string>) => {
   const f = new FormData();
@@ -60,7 +59,7 @@ describe("listes en ligne", () => {
     const r = await postForm("/listes/ajouter", XTREAM, c);
     expect(r.status).toBe(303);
     expect(r.headers.get("location")).toBe("/listes");
-    const row = await env.DB.prepare("SELECT blob, name, kind FROM lists").first<{ blob: string; name: string; kind: string }>();
+    const row = await DB.prepare("SELECT blob, name, kind FROM lists").first<{ blob: string; name: string; kind: string }>();
     expect(row?.blob).not.toContain("s3cret");
     expect(row?.blob).not.toContain("p.example");
     const v = await getLists(d);

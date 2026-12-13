@@ -46,14 +46,14 @@ export function timingSafeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
-async function sealKey(env: Env): Promise<CryptoKey> {
+async function sealKey(env: Pick<Env, "SEAL_KEY">): Promise<CryptoKey> {
   const raw = Uint8Array.from(atob(env.SEAL_KEY), (c) => c.codePointAt(0) ?? 0);
   if (raw.length !== 32) throw new Error("SEAL_KEY doit faire 32 octets");
   return crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
 }
 
 /** Chiffre `value` (JSON) ; l'AAD lie le chiffré à son contexte (ex. list:<appareil>:<liste>). */
-export async function seal(env: Env, value: unknown, aad: string): Promise<string> {
+export async function seal(env: Pick<Env, "SEAL_KEY">, value: unknown, aad: string): Promise<string> {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ct = new Uint8Array(
     await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: enc.encode(aad) }, await sealKey(env), enc.encode(JSON.stringify(value))),
@@ -64,7 +64,7 @@ export async function seal(env: Env, value: unknown, aad: string): Promise<strin
   return b64u(out);
 }
 
-export async function unseal<T>(env: Env, blob: string, aad: string): Promise<T> {
+export async function unseal<T>(env: Pick<Env, "SEAL_KEY">, blob: string, aad: string): Promise<T> {
   const raw = fromB64u(blob);
   const pt = await crypto.subtle.decrypt(
     { name: "AES-GCM", iv: raw.slice(0, 12), additionalData: enc.encode(aad) },

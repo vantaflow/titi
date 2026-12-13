@@ -1,7 +1,6 @@
 import { SELF } from "cloudflare:test";
-import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { BASE, auth, cookieOf, get, newCode, newDevice, postForm, sessionFor, statusOf } from "./helpers";
+import { DB, BASE, auth, cookieOf, get, newCode, newDevice, postForm, sessionFor, statusOf } from "./helpers";
 
 describe("code télé", () => {
   it("POST /v1/code rend un code de 6 caractères valable 10 min ; la base ne garde que son empreinte", async () => {
@@ -11,7 +10,7 @@ describe("code télé", () => {
     expect(code).toMatch(/^[2-9A-HJ-NP-Z]{6}$/);
     expect(expiresAt).toBeGreaterThanOrEqual(before + 600_000 - 1000);
     expect(expiresAt).toBeLessThanOrEqual(Date.now() + 600_000);
-    const rows = (await env.DB.prepare("SELECT code_hash FROM codes").all<{ code_hash: string }>()).results;
+    const rows = (await DB.prepare("SELECT code_hash FROM codes").all<{ code_hash: string }>()).results;
     expect(rows).toHaveLength(1);
     expect(rows[0].code_hash).not.toContain(code);
     expect(await statusOf(d, code)).toEqual({ used: false, expired: false, listsVersion: 0 });
@@ -77,7 +76,7 @@ describe("session de gestion", () => {
   it("code expiré → « Ce code a expiré »", async () => {
     const d = await newDevice();
     const { code } = await newCode(d);
-    await env.DB.prepare("UPDATE codes SET expires_at = ?").bind(Date.now() - 1).run();
+    await DB.prepare("UPDATE codes SET expires_at = ?").bind(Date.now() - 1).run();
     const r = await postForm("/session", { code });
     expect(r.status).toBe(400);
     expect(await r.text()).toContain("Ce code a expiré. Affichez-en un nouveau sur la télé.");
@@ -102,7 +101,7 @@ describe("session de gestion", () => {
     const ca = await sessionFor(a);
     const cb = await sessionFor(b, ca);
     expect(cb).not.toBe(ca);
-    const rows = await env.DB.prepare("SELECT device_id FROM codes WHERE used_at IS NOT NULL ORDER BY used_at").all<{ device_id: string }>();
+    const rows = await DB.prepare("SELECT device_id FROM codes WHERE used_at IS NOT NULL ORDER BY used_at").all<{ device_id: string }>();
     expect(rows.results.map((x) => x.device_id)).toEqual([a.deviceId, b.deviceId]);
   });
 

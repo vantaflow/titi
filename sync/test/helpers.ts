@@ -1,4 +1,5 @@
-import { SELF } from "cloudflare:test";
+import { SELF, env, runInDurableObject } from "cloudflare:test";
+import { SqlDb, type Db, type Statement } from "../src/db";
 
 export const BASE = "https://titi.test";
 export type Dev = { deviceId: string; deviceKey: string };
@@ -42,3 +43,31 @@ export async function sessionFor(d: Dev, previousCookie = ""): Promise<string> {
   if (r.status !== 303) throw new Error(`session : ${r.status}`);
   return cookieOf(r);
 }
+
+// ---------- Accès direct à la base pour les vérifications des tests ----------
+// Les données vivent dans le Durable Object « main » : chaque requête des tests s'y exécute (runInDurableObject),
+// avec le même adaptateur que le site.
+
+type Pending = { query: string; values: unknown[] };
+
+function inStore<T>(fn: (db: SqlDb) => Promise<T>): Promise<T> {
+  const stub = env.TITI_STORE.get(env.TITI_STORE.idFromName("main"));
+  return runInDurableObject(stub, (_instance, state) => fn(new SqlDb(state.storage.sql, state.storage)));
+}
+
+function statement(query: string, values: unknown[] = []): Statement & Pending {
+  return {
+    query,
+    values,
+    bind: (...v: unknown[]) => statement(query, v),
+    first: <T>() => inStore((db) => db.prepare(query).bind(...values).first<T>()),
+    all: <T>() => inStore((db) => db.prepare(query).bind(...values).all<T>()),
+    run: () => inStore((db) => db.prepare(query).bind(...values).run()),
+  };
+}
+
+/** La base du site, vue depuis les tests. */
+export const DB: Db = {
+  prepare: (query) => statement(query),
+  batch: (statements) => inStore((db) => db.batch((statements as (Statement & Pending)[]).map((s) => db.prepare(s.query).bind(...s.values)))),
+};

@@ -1,11 +1,7 @@
-import { applyD1Migrations } from "cloudflare:test";
-import { env } from "cloudflare:workers";
-import { beforeAll, beforeEach } from "vitest";
+import { beforeEach } from "vitest";
+import { DB } from "./helpers";
 
-beforeAll(async () => {
-  await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
-});
-
+// Chaque test repart d'une base vide (les tables sont créées par le Durable Object lui-même).
 beforeEach(async () => {
-  await env.DB.batch(["devices", "codes", "lists", "hits", "app_release"].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+  await DB.batch(["devices", "codes", "lists", "hits", "app_release"].map((t) => DB.prepare(`DELETE FROM ${t}`)));
 });

@@ -1,14 +1,13 @@
 import { SELF } from "cloudflare:test";
-import { env } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
-import { BASE, auth, newDevice } from "./helpers";
+import { DB, BASE, auth, newDevice } from "./helpers";
 
 describe("appareils", () => {
   it("crée un appareil, ne garde que l'empreinte de la clé et l'authentifie", async () => {
     const d = await newDevice();
     expect(d.deviceId).toMatch(/^[0-9a-f]{16}$/);
     expect(d.deviceKey.length).toBeGreaterThanOrEqual(43);
-    const row = await env.DB.prepare("SELECT key_hash FROM devices WHERE device_id = ?").bind(d.deviceId).first<{ key_hash: string }>();
+    const row = await DB.prepare("SELECT key_hash FROM devices WHERE device_id = ?").bind(d.deviceId).first<{ key_hash: string }>();
     expect(row?.key_hash).toMatch(/^[0-9a-f]{64}$/);
     expect(row?.key_hash).not.toContain(d.deviceKey);
     const r = await SELF.fetch(`${BASE}/v1/lists`, { headers: auth(d) });
