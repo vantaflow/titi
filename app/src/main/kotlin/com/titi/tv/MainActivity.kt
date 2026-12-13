@@ -206,6 +206,10 @@ class MainActivity : ComponentActivity() {
 
     /** Film ou épisode en cours de lecture (mode VOD_PLAYER). */
     private var playing by mutableStateOf<com.titi.tv.ui.vod.VodPlayable?>(null)
+    /** Épisodes qui suivent celui en cours (lecture enchaînée). */
+    private var episodeQueue: List<com.titi.tv.ui.vod.VodPlayable> = emptyList()
+    /** Programmes TV de « Ma liste », tels qu'affichés (pour retrouver celui choisi). */
+    private var savedPrograms: List<com.titi.core.data.MyListEntity> = emptyList()
 
     /** Vrai après un film : en revenant à la TV, la chaîne en cours doit être relancée. */
     private var relaunchLive = false
@@ -350,6 +354,11 @@ class MainActivity : ComponentActivity() {
             recordNow = { c, cell -> plannerAction(if (cell != null) "Enregistrement jusqu'à la fin du programme" else "Enregistrement lancé pour 1 heure") { planner.recordNow(c, cell?.title ?: c.name, cell?.end, untilEnd = cell != null) } },
             schedule = { c, cell -> plannerAction("Enregistrement programmé") { planner.schedule(c, cell.title, cell.start, cell.end) } },
             remind = { c, cell -> plannerAction("Rappel ajouté") { planner.remind(c, cell.title, cell.start) } },
+            watchLater = { c, cell ->
+                plannerAction("Ajouté à Ma liste (Films et séries › Programmes)") {
+                    com.titi.core.data.Vod(graph.db).toggleMyList("PROGRAM", c.playlistId, "${c.name}|${cell.start}", cell.title)
+                }
+            },
         )
         val actions = com.titi.tv.ui.player.PlayerActions(
             replayStart = replayRequest?.takeIf { it.first == currentId }?.second,
@@ -493,10 +502,29 @@ class MainActivity : ComponentActivity() {
                 page = { kind, category, offset -> withContext(Dispatchers.IO) { s.playlists.keys.flatMap { id -> graph.db.vod().page(id, kind, category, 400, offset) } } },
                 details = { v -> vodDetails(graph, s, urls, v) },
                 resumeAt = { pid, key -> withContext(Dispatchers.IO) { com.titi.core.data.Vod(graph.db).resumeChoice(pid, key).second } },
-                onPlay = { item, start ->
+                onPlay = { item, start, next ->
                     playing = item
+                    episodeQueue = next
                     lp.playAt(urls.urlOf(item.urlTemplate, s.playlists.getValue(item.playlistId)), start)
                     mode = Mode.VOD_PLAYER
+                },
+                myList = { kind -> withContext(Dispatchers.IO) { graph.db.vod().myListItems(kind) } },
+                inMyList = { v -> withContext(Dispatchers.IO) { com.titi.core.data.Vod(graph.db).inMyList(v.kind, v.playlistId, v.itemId) } },
+                toggleMyList = { v -> withContext(Dispatchers.IO) { com.titi.core.data.Vod(graph.db).toggleMyList(v.kind, v.playlistId, v.itemId, v.name) } },
+                programs = {
+                    savedPrograms = withContext(Dispatchers.IO) { graph.db.vod().myList("PROGRAM") }
+                    savedPrograms.map { p -> p.title to (p.itemKey.substringBefore('|') + "  ·  " + java.text.SimpleDateFormat("EEE d MMM, HH:mm", java.util.Locale.FRANCE).format(java.util.Date(p.itemKey.substringAfterLast('|').toLongOrNull() ?: 0))) }
+                },
+                onProgram = { i ->
+                    // Programme mis de côté : revu depuis son début s'il est passé et revoyable, sinon la chaîne en direct.
+                    savedPrograms.getOrNull(i)?.let { p ->
+                        val c = s.channels.firstOrNull { it.playlistId == p.playlistId && it.name == p.itemKey.substringBefore('|') }
+                        val start = p.itemKey.substringAfterLast('|').toLongOrNull() ?: 0
+                        if (c != null) {
+                            if (start < System.currentTimeMillis() && com.titi.core.player.Replay.canReplay(c.catchupMode, c.catchupDays, start, System.currentTimeMillis())) actions.replay(c, start)
+                            else { zapper.select(c.rowId.toString()); mode = Mode.FULLSCREEN }
+                        }
+                    }
                 },
                 onBack = { mode = Mode.HOME },
             )
@@ -521,7 +549,17 @@ class MainActivity : ComponentActivity() {
                 onBack = { mode = Mode.HOME },
             )
         } else if (mode == Mode.VOD_PLAYER) {
-            com.titi.tv.ui.vod.VodPlayerScreen(lp.exo) { position, duration ->
+            com.titi.tv.ui.vod.VodPlayerScreen(lp.exo, onEnded = {
+                // Épisode fini : le suivant démarre si l'option est active (Réglages › Lecture).
+                val next = episodeQueue.firstOrNull()
+                playing?.let { item -> lifecycleScope.launch(Dispatchers.IO) { com.titi.core.data.Vod(graph.db).savePosition(item.playlistId, item.itemKey, lp.exo.duration, lp.exo.duration) } }
+                if (next != null && playerSettings.autoNextEpisode) {
+                    playing = next
+                    episodeQueue = episodeQueue.drop(1)
+                    lp.playAt(urls.urlOf(next.urlTemplate, s.playlists.getValue(next.playlistId)), 0)
+                    toast(next.title)
+                }
+            }) { position, duration ->
                 playing?.let { item -> lifecycleScope.launch(Dispatchers.IO) { com.titi.core.data.Vod(graph.db).savePosition(item.playlistId, item.itemKey, position, duration) } }
                 lp.stop()
                 relaunchLive = true

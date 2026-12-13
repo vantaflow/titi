@@ -30,11 +30,13 @@ data class PlayerSettings(
     val rwStepSec: Int = 10,
     val ffStepSec: Int = 30,
     val leftRewinds: Boolean = false,
+    /** À la fin d'un épisode, le suivant démarre. */
+    val autoNextEpisode: Boolean = true,
 ) {
     fun encode(): String = listOf(
         "buffer=${buffer.name}", "softVideo=$softwareVideo", "softAudio=$softwareAudio", "passthrough=$passthrough",
         "tunneling=$tunneling", "afrLive=$afrLive", "afrVod=$afrVod", "afr5060=$afr5060Only", "switchRes=$switchResolution",
-        "surround=$preferSurround", "subsAll=$subtitlesAll", "rw=$rwStepSec", "ff=$ffStepSec", "leftRw=$leftRewinds",
+        "surround=$preferSurround", "subsAll=$subtitlesAll", "rw=$rwStepSec", "ff=$ffStepSec", "leftRw=$leftRewinds", "nextEp=$autoNextEpisode",
     ).joinToString(";")
 
     companion object {
@@ -50,7 +52,7 @@ data class PlayerSettings(
                 afrLive = b("afrLive", d.afrLive), afrVod = b("afrVod", d.afrVod), afr5060Only = b("afr5060", d.afr5060Only),
                 switchResolution = b("switchRes", d.switchResolution), preferSurround = b("surround", d.preferSurround),
                 subtitlesAll = b("subsAll", d.subtitlesAll), rwStepSec = i("rw", d.rwStepSec), ffStepSec = i("ff", d.ffStepSec),
-                leftRewinds = b("leftRw", d.leftRewinds),
+                leftRewinds = b("leftRw", d.leftRewinds), autoNextEpisode = b("nextEp", d.autoNextEpisode),
             )
         }
     }

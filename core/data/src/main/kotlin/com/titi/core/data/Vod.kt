@@ -27,6 +27,9 @@ class Vod(private val db: TitiDatabase, private val clock: () -> Long = System::
         return !inList
     }
 
+    suspend fun inMyList(kind: String, playlistId: String, itemKey: String): Boolean =
+        db.vod().myList(kind).any { it.playlistId == playlistId && it.itemKey == itemKey }
+
     companion object {
         const val MIN_RESUME_MS = 30_000L
         const val FINISHED_RATIO = 0.95

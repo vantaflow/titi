@@ -79,6 +79,7 @@ fun channelMenu(
     if (planner != null && cell != null && cell.start > now) {
         entries["Programmer l'enregistrement"] = { planner.schedule(c, cell); show(null) }
         entries["Ajouter un rappel"] = { planner.remind(c, cell); show(null) }
+        entries["Regarder plus tard (Ma liste)"] = { planner.watchLater(c, cell); show(null) }
     } else if (planner != null && cell != null && cell.end > now) {
         entries["Enregistrer jusqu'à la fin du programme"] = { planner.recordNow(c, cell); show(null) }
     } else if (planner != null) {

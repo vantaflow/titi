@@ -22,7 +22,15 @@ import androidx.media3.ui.PlayerView
  * Gauche / Droite : reculer / avancer). Retour enregistre la position (`onLeave(position, durée)`) pour la reprise.
  */
 @Composable
-fun VodPlayerScreen(player: Player, onLeave: (positionMs: Long, durationMs: Long) -> Unit) {
+fun VodPlayerScreen(player: Player, onEnded: () -> Unit = {}, onLeave: (positionMs: Long, durationMs: Long) -> Unit) {
+    // Fin du film ou de l'épisode : l'hôte enchaîne l'épisode suivant (si l'option est active).
+    androidx.compose.runtime.DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onPlaybackStateChanged(state: Int) { if (state == Player.STATE_ENDED) onEnded() }
+        }
+        player.addListener(listener)
+        onDispose { player.removeListener(listener) }
+    }
     // Retour : enregistre la position (reprise) puis revient à la fiche.
     BackHandler { onLeave(player.currentPosition, player.duration.coerceAtLeast(0)) }
     Box(Modifier.fillMaxSize().background(Color.Black).testTag("vod-player")) {

@@ -1,5 +1,6 @@
 package com.titi.tv.ui.vod
 
+import kotlinx.coroutines.launch
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -65,23 +66,44 @@ data class VodPlayable(val playlistId: String, val itemKey: String, val title: S
  * Retour : fiche → grille → écran précédent.
  * Tailles pensées pour l'écran d'une box Full HD (960 × 540 dp).
  */
+/** Catégorie « Ma liste » en tête de la colonne. */
+private const val MY_LIST = "Ma liste"
+
 @Composable
 fun VodScreen(
     categories: suspend (kind: String) -> List<String>,
     page: suspend (kind: String, category: String, offset: Int) -> List<VodEntity>,
     details: suspend (VodEntity) -> VodDetails,
     resumeAt: suspend (playlistId: String, itemKey: String) -> Long,
-    onPlay: (VodPlayable, startMs: Long) -> Unit,
+    /** Lecture d'un film ou d'un épisode ; `next` : épisodes qui suivent (lecture enchaînée). */
+    onPlay: (VodPlayable, startMs: Long, next: List<VodPlayable>) -> Unit,
     onBack: () -> Unit,
+    /** « Ma liste » : titres mis de côté (films, séries), présence d'un titre, ajout / retrait. */
+    myList: suspend (kind: String) -> List<VodEntity> = { emptyList() },
+    inMyList: suspend (VodEntity) -> Boolean = { false },
+    toggleMyList: suspend (VodEntity) -> Boolean = { false },
+    /** Programmes TV mis de côté depuis le guide (titre, détail) et ce que fait OK sur l'un d'eux. */
+    programs: suspend () -> List<Pair<String, String>> = { emptyList() },
+    onProgram: (Int) -> Unit = {},
 ) {
+    var programList by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    LaunchedEffect(kind) { if (kind == "PROGRAM") programList = programs() }
     var kind by remember { mutableStateOf("MOVIE") }
     var cats by remember { mutableStateOf<List<String>?>(null) }
     var category by remember { mutableStateOf<String?>(null) }
     var items by remember { mutableStateOf<List<VodEntity>?>(null) }
     var opened by remember { mutableStateOf<VodEntity?>(null) }
     // Catégories d'abord, puis seulement les titres de la catégorie choisie (une page à la fois).
-    LaunchedEffect(kind) { cats = null; category = null; items = null; cats = categories(kind).also { category = it.firstOrNull() } }
-    LaunchedEffect(kind, category) { items = null; items = category?.let { page(kind, it, 0) } ?: emptyList() }
+    // « Ma liste » : une catégorie de plus en tête, avec les titres mis de côté.
+    LaunchedEffect(kind) {
+        cats = null; category = null; items = null
+        if (kind == "PROGRAM") { cats = emptyList(); return@LaunchedEffect }
+        cats = (listOf(MY_LIST) + categories(kind)).also { category = it.getOrNull(1) ?: it.first() }
+    }
+    LaunchedEffect(kind, category) {
+        items = null
+        items = when (val c = category) { null -> emptyList(); MY_LIST -> myList(kind); else -> page(kind, c, 0) }
+    }
     val shown = items.orEmpty()
     // À l'ouverture, le focus va sur la première affiche (et non sur les onglets).
     val firstPoster = remember { FocusRequester() }
@@ -99,13 +121,14 @@ fun VodScreen(
     Box(Modifier.fillMaxSize().background(TitiColors.Background)) {
         val item = opened
         if (item != null) {
-            DetailsPanel(item, details, resumeAt, onPlay)
+            DetailsPanel(item, details, resumeAt, onPlay, inMyList, toggleMyList)
         } else {
             Row(Modifier.fillMaxSize().padding(start = 24.dp, top = 24.dp)) {
                 Column(Modifier.fillMaxHeight().width(200.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Pill("Films", kind == "MOVIE") { kind = "MOVIE" }
                         Pill("Séries", kind == "SERIES") { kind = "SERIES" }
+                        Pill("Programmes", kind == "PROGRAM") { kind = "PROGRAM" }
                     }
                     Spacer(Modifier.height(10.dp))
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.testTag("vod-categories")) {
@@ -113,7 +136,12 @@ fun VodScreen(
                     }
                 }
                 when {
+                    kind == "PROGRAM" && programList.isEmpty() -> Message("Aucun programme mis de côté : « Regarder plus tard » par OK long dans le guide.")
+                    kind == "PROGRAM" -> LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+                        items(programList.size) { i -> Line("${programList[i].first}  ·  ${programList[i].second}", false) { onProgram(i) } }
+                    }
                     cats == null || (items == null && category != null) -> Message("Chargement…")
+                    shown.isEmpty() && category == MY_LIST -> Message("Ma liste est vide : « Ajouter à Ma liste » dans la fiche d'un titre.")
                     shown.isEmpty() -> Message(if (kind == "MOVIE") "Aucun film pour l'instant : ils se chargent après les chaînes." else "Aucune série pour l'instant : elles se chargent après les chaînes.")
                     else -> LazyVerticalGrid(
                         columns = GridCells.Adaptive(118.dp),
@@ -164,8 +192,13 @@ private fun DetailsPanel(
     v: VodEntity,
     details: suspend (VodEntity) -> VodDetails,
     resumeAt: suspend (String, String) -> Long,
-    onPlay: (VodPlayable, Long) -> Unit,
+    onPlay: (VodPlayable, Long, List<VodPlayable>) -> Unit,
+    inMyList: suspend (VodEntity) -> Boolean,
+    toggleMyList: suspend (VodEntity) -> Boolean,
 ) {
+    var listed by remember(v) { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    LaunchedEffect(v) { listed = inMyList(v) }
     var d by remember(v) { mutableStateOf<VodDetails?>(null) }
     var resume by remember(v) { mutableStateOf(0L) }
     val first = remember { FocusRequester() }
@@ -191,17 +224,21 @@ private fun DetailsPanel(
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     val movie = VodPlayable(v.playlistId, v.itemId, v.name, v.urlTemplate)
                     if (resume > 0) {
-                        Pill("Reprendre", false, Modifier.focusRequester(first)) { onPlay(movie, resume) }
-                        Pill("Depuis le début", false) { onPlay(movie, 0) }
+                        Pill("Reprendre", false, Modifier.focusRequester(first)) { onPlay(movie, resume, emptyList()) }
+                        Pill("Depuis le début", false) { onPlay(movie, 0, emptyList()) }
                     } else {
-                        Pill("Lecture", false, Modifier.focusRequester(first)) { onPlay(movie, 0) }
+                        Pill("Lecture", false, Modifier.focusRequester(first)) { onPlay(movie, 0, emptyList()) }
                     }
+                    Pill(if (listed) "Retirer de Ma liste" else "Ajouter à Ma liste", false) { scope.launch { listed = toggleMyList(v) } }
                 }
             } else if (info != null) {
+                Pill(if (listed) "Retirer de Ma liste" else "Ajouter à Ma liste", false) { scope.launch { listed = toggleMyList(v) } }
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.testTag("episodes")) {
                     items(info.episodes, key = { it.key }) { e ->
                         Line("S${e.season} · E${e.number}  ${e.title}", false, if (e == info.episodes.first()) Modifier.focusRequester(first) else Modifier) {
-                            onPlay(VodPlayable(v.playlistId, e.key, "${v.name} · S${e.season}E${e.number}", e.urlTemplate), 0)
+                            val all = info.episodes.map { x -> VodPlayable(v.playlistId, x.key, "${v.name} · S${x.season}E${x.number}", x.urlTemplate) }
+                            val i = info.episodes.indexOf(e)
+                            onPlay(all[i], 0, all.drop(i + 1))
                         }
                     }
                 }

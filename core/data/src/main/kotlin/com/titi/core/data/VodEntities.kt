@@ -86,4 +86,12 @@ interface VodDao {
     suspend fun removeFromMyList(kind: String, playlistId: String, itemKey: String)
 
     @Query("SELECT * FROM my_list WHERE kind = :kind ORDER BY addedAt DESC") suspend fun myList(kind: String): List<MyListEntity>
+
+    /** Les films ou séries de « Ma liste » qui existent dans la VOD active de leur liste, dans l'ordre d'ajout. */
+    @Query(
+        """SELECT v.* FROM my_list m JOIN vod v ON v.playlistId = m.playlistId AND v.itemId = m.itemKey AND v.kind = m.kind
+           JOIN playlists p ON p.id = v.playlistId AND v.generation = p.activeVodGeneration
+           WHERE m.kind = :kind ORDER BY m.addedAt DESC""",
+    )
+    suspend fun myListItems(kind: String): List<VodEntity>
 }

@@ -12,7 +12,7 @@ class PlayerSettingsTest {
     }
 
     @Test fun `les réglages se relisent tels qu'ils ont été écrits`() {
-        val s = PlayerSettings(buffer = BufferSize.LARGE, softwareVideo = true, tunneling = true, rwStepSec = 15, leftRewinds = true)
+        val s = PlayerSettings(buffer = BufferSize.LARGE, softwareVideo = true, tunneling = true, rwStepSec = 15, leftRewinds = true, autoNextEpisode = false)
         assertEquals(s, PlayerSettings.decode(s.encode()))
     }
 

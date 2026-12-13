@@ -29,6 +29,7 @@ internal fun playerRows(p: PlayerSettings, set: (PlayerSettings) -> Unit, open: 
         seconds("Saut arrière (RW)", p.rwStepSec, listOf(5, 10, 15, 30, 60)) { p.copy(rwStepSec = it) },
         seconds("Saut avant (FF)", p.ffStepSec, listOf(10, 30, 60, 120, 300)) { p.copy(ffStepSec = it) },
         toggle("Gauche recule dans le direct (replay)", p.leftRewinds) { p.copy(leftRewinds = it) },
+        toggle("Épisode suivant automatique", p.autoNextEpisode) { p.copy(autoNextEpisode = it) },
         toggle("Piste surround par défaut", p.preferSurround) { p.copy(preferSurround = it) },
         toggle("Sous-titres pour toutes les chaînes", p.subtitlesAll) { p.copy(subtitlesAll = it) },
         decoder("Décodeur vidéo", p.softwareVideo) { p.copy(softwareVideo = it) },
