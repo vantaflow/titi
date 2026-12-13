@@ -37,7 +37,7 @@ class FakeProviderTest {
         assertTrue(entries.any { "catchup=\"xc\"" in it && "catchup-days=\"" in it })
     }
 
-    @Test fun `Xtream : connexion, catégories, chaînes, films, séries`() {
+    @Test fun `Xtream, connexion, catégories, chaînes, films, séries`() {
         val base = "/player_api.php?username=user&password=pass"
         assertTrue(get(base).second.contains("\"auth\":1"))
         assertTrue(get("$base&action=get_live_categories").second.contains("\"category_name\""))
@@ -49,7 +49,7 @@ class FakeProviderTest {
         assertTrue(get("$base&action=get_series_info&series_id=1").second.contains("\"episodes\""))
     }
 
-    @Test fun `Xtream : mauvais identifiants refusés comme un vrai serveur`() {
+    @Test fun `Xtream, mauvais identifiants refusés comme un vrai serveur`() {
         assertTrue(get("/player_api.php?username=user&password=faux").second.contains("\"auth\":0"))
         assertEquals(401, get("/get.php?username=user&password=faux&type=m3u_plus").first)
     }
@@ -75,7 +75,7 @@ class FakeProviderTest {
         assertEquals(0x47.toByte(), bytes[188])
     }
 
-    @Test fun `Stalker : poignée de main, jeton exigé, chaînes, lien, archive, VOD`() {
+    @Test fun `Stalker, poignée de main, jeton exigé, chaînes, lien, archive, VOD`() {
         val load = "/stalker_portal/server/load.php"
         val mac = mapOf("Cookie" to "mac=${provider.mac}")
         val token = Regex("\"token\":\"([^\"]+)\"").find(get("$load?type=stb&action=handshake", mac).second)!!.groupValues[1]
