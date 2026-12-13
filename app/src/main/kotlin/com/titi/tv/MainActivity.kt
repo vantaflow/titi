@@ -53,6 +53,8 @@ class MainActivity : ComponentActivity() {
         data object Pairing : Screen
         data class Player(val channels: List<ChannelEntity>, val playlists: Map<String, PlaylistEntity>) : Screen
         data class Error(val lines: List<String>) : Screen
+        /** Premier import en cours : nom de la liste et chaînes déjà chargées. */
+        data class Loading(val listName: String, val channels: Int) : Screen
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -81,6 +83,7 @@ class MainActivity : ComponentActivity() {
                 }
                 is Screen.Player -> PlayerHost(s, graph)
                 is Screen.Error -> Message(s.lines, onRetry = { lifecycleScope.launch { screen = loadLists(graph) } })
+                is Screen.Loading -> Loading(s.listName, s.channels)
             }
         }
     }
@@ -113,11 +116,24 @@ class MainActivity : ComponentActivity() {
     /** Importe les listes reçues du site, puis ouvre le lecteur (ou dit ce qui a échoué). */
     private suspend fun loadLists(graph: AppGraph): Screen = withContext(Dispatchers.IO) {
         val device = graph.deviceStore.load() ?: return@withContext Screen.Error(listOf("Télé inconnue du site"))
-        val results = runCatching { graph.listsLoader().loadAll(device) }.getOrElse { e ->
+        val results = runCatching {
+            graph.listsLoader().loadAll(device) { name, count -> screen = Screen.Loading(name, count) }
+        }.getOrElse { e ->
             return@withContext Screen.Error(listOf("Échec du chargement : ${Redact.urls(e.message ?: "erreur")}"))
         }
         playerScreen(graph) ?: Screen.Error(results.map { (name, r) -> "$name : ${Redact.urls(r.error ?: "aucune chaîne")}" })
     }
+}
+
+/** Premier import d'une liste : il peut prendre une minute pour des dizaines de milliers de chaînes. */
+@Composable
+private fun Loading(listName: String, channels: Int) = Column(
+    Modifier.fillMaxSize().background(TitiColors.Background).padding(72.dp),
+    verticalArrangement = Arrangement.spacedBy(12.dp),
+) {
+    Text("Chargement de « $listName »", color = TitiColors.Text, fontSize = 30.sp)
+    Text("$channels chaînes chargées…", color = TitiColors.TextSoft, fontSize = 20.sp)
+    Text("Le premier chargement d'une grande liste peut prendre une minute.", color = TitiColors.TextMuted, fontSize = 16.sp)
 }
 
 /** Échec de chargement : ce qui s'est passé, et un bouton pour réessayer (la liste peut être corrigée sur le site). */

@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import com.titi.core.parse.Credentials
 import com.titi.core.parse.M3uEntry
 import com.titi.core.parse.M3uParser
+import com.titi.core.parse.Separators
 import com.titi.core.parse.XtreamChannel
 import com.titi.core.parse.XtreamClient
 import com.titi.core.parse.XtreamException
@@ -28,9 +29,10 @@ class Importer(private val db: TitiDatabase) {
         source: BufferedSource,
         credentials: Credentials,
         now: Long,
-        afterBatch: suspend () -> Unit = {},
+        afterBatch: suspend (written: Int) -> Unit = {},
     ): ImportResult = importChannels(playlistId, now, afterBatch) { generation ->
-        M3uParser.entries(source).mapIndexed { i, entry -> entry.toChannel(playlistId, generation, i, credentials) }
+        M3uParser.entries(source).filterNot { Separators.isSeparator(it.name) }
+            .mapIndexed { i, entry -> entry.toChannel(playlistId, generation, i, credentials) }
     }
 
     /** Importe le direct d'un compte Xtream (catégories puis chaînes). */
@@ -38,12 +40,13 @@ class Importer(private val db: TitiDatabase) {
         playlistId: String,
         client: XtreamClient,
         now: Long,
-        afterBatch: suspend () -> Unit = {},
+        afterBatch: suspend (written: Int) -> Unit = {},
     ): ImportResult = importChannels(playlistId, now, afterBatch, extra = { generation -> importXtreamVod(playlistId, generation, client) }) { generation ->
         // Un compte refusé répond quand même « 200 » avec auth=0 : on vérifie d'abord, sinon rien de sensé n'arriverait.
         if (!client.account().authorized) throw XtreamException("identifiants refusés par le fournisseur")
         val groups = client.liveCategories().associate { it.id to it.name }
-        client.liveStreamSequence().mapIndexed { i, ch -> ch.toChannel(playlistId, generation, i, groups[ch.categoryId], client) }
+        client.liveStreamSequence().filterNot { Separators.isSeparator(it.name) }
+            .mapIndexed { i, ch -> ch.toChannel(playlistId, generation, i, groups[ch.categoryId], client) }
     }
 
     /** Films puis séries du compte Xtream, écrits par lots dans la même génération que les chaînes. */
@@ -70,7 +73,7 @@ class Importer(private val db: TitiDatabase) {
     private suspend fun importChannels(
         playlistId: String,
         now: Long,
-        afterBatch: suspend () -> Unit,
+        afterBatch: suspend (written: Int) -> Unit,
         /** Étape en plus après les chaînes (la VOD d'un compte Xtream), dans la même génération. */
         extra: suspend (generation: Int) -> Unit = {},
         channels: (generation: Int) -> Sequence<ChannelEntity>,
@@ -88,7 +91,7 @@ class Importer(private val db: TitiDatabase) {
             db.withTransaction { db.channels().insertAll(batch) }
             batch.clear()
             batches++
-            afterBatch()
+            afterBatch(count)
         }
 
         return try {

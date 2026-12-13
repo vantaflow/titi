@@ -71,6 +71,13 @@ class ImporterTest {
         assertEquals(2_000, visibleAfterFirstBatch)
     }
 
+    @Test fun `les titres de rubrique du fournisseur ne sont pas importés comme chaînes`() = runTest {
+        newPlaylist()
+        val m3u = "#EXTM3U\n#EXTINF:-1,##### SPORTS #####\nhttp://h/sep\n#EXTINF:-1,Sport 1\nhttp://h/s1\n"
+        importer.importM3u("p1", Buffer().writeUtf8(m3u), creds, now = 1)
+        assertEquals(listOf("Sport 1"), db.channels().visible("p1").map { it.name })
+    }
+
     @Test fun `mise à jour réussie - la nouvelle version remplace l'ancienne`() = runTest {
         newPlaylist()
         importer.importM3u("p1", m3u(3, "Ancienne"), creds, now = 1)

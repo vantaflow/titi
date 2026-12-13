@@ -28,8 +28,11 @@ class ListsLoader(
     private val http: OkHttpClient,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
-    /** Rend le bilan d'import de chaque liste, dans l'ordre du site. */
-    suspend fun loadAll(device: Device): List<Pair<String, ImportResult>> = sync.lists(device).lists.map { list ->
+    /**
+     * Rend le bilan d'import de chaque liste, dans l'ordre du site.
+     * `onProgress(nom de la liste, chaînes déjà chargées)` est appelé après chaque lot écrit.
+     */
+    suspend fun loadAll(device: Device, onProgress: (String, Int) -> Unit = { _, _ -> }): List<Pair<String, ImportResult>> = sync.lists(device).lists.map { list ->
         db.playlists().upsert(
             PlaylistEntity(
                 id = list.id,
@@ -40,31 +43,31 @@ class ListsLoader(
                 activeGeneration = db.playlists().byId(list.id)?.activeGeneration ?: 0,
             ),
         )
-        list.name to import(list)
+        list.name to import(list) { written -> onProgress(list.name, written) }
     }
 
-    private suspend fun import(list: RemoteList): ImportResult = when (list.kind) {
-        ListKind.XTREAM -> importXtream(list.id, list.url.trimEnd('/'), Credentials(list.username, list.password))
-        ListKind.M3U -> importM3uOrXtream(list)
+    private suspend fun import(list: RemoteList, progress: suspend (Int) -> Unit): ImportResult = when (list.kind) {
+        ListKind.XTREAM -> importXtream(list.id, list.url.trimEnd('/'), Credentials(list.username, list.password), progress)
+        ListKind.M3U -> importM3uOrXtream(list, progress)
         ListKind.STALKER -> ImportResult(0, 0, "les portails Stalker arrivent dans une prochaine version")
     }
 
-    private suspend fun importXtream(playlistId: String, baseUrl: String, credentials: Credentials) =
-        Importer(db).importXtream(playlistId, XtreamClient(baseUrl, credentials, http), clock())
+    private suspend fun importXtream(playlistId: String, baseUrl: String, credentials: Credentials, progress: suspend (Int) -> Unit) =
+        Importer(db).importXtream(playlistId, XtreamClient(baseUrl, credentials, http), clock(), progress)
 
     /**
      * Une adresse « …/get.php?username=…&password=… » vient d'un serveur Xtream : beaucoup de fournisseurs refusent
      * le téléchargement de la liste en un bloc mais acceptent l'interface Xtream (player_api.php), plus riche
      * (catégories, replay, VOD). On essaie donc d'abord Xtream, puis le M3U classique si Xtream échoue.
      */
-    private suspend fun importM3uOrXtream(list: RemoteList): ImportResult {
+    private suspend fun importM3uOrXtream(list: RemoteList, progress: suspend (Int) -> Unit): ImportResult {
         xtreamOf(list.url)?.let { (base, credentials) ->
-            val viaXtream = importXtream(list.id, base, credentials)
+            val viaXtream = importXtream(list.id, base, credentials, progress)
             if (viaXtream.error == null) return viaXtream
         }
         return http.newCall(Request.Builder().url(list.url).build()).execute().use { response ->
             if (!response.isSuccessful) return ImportResult(0, 0, "le fournisseur a répondu ${response.code}")
-            Importer(db).importM3u(list.id, response.body.source(), credentialsInUrl(list.url), clock())
+            Importer(db).importM3u(list.id, response.body.source(), credentialsInUrl(list.url), clock(), progress)
         }
     }
 
