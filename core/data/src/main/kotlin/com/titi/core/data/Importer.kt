@@ -39,11 +39,28 @@ class Importer(private val db: TitiDatabase) {
         client: XtreamClient,
         now: Long,
         afterBatch: suspend () -> Unit = {},
-    ): ImportResult = importChannels(playlistId, now, afterBatch) { generation ->
+    ): ImportResult = importChannels(playlistId, now, afterBatch, extra = { generation -> importXtreamVod(playlistId, generation, client) }) { generation ->
         // Un compte refusé répond quand même « 200 » avec auth=0 : on vérifie d'abord, sinon rien de sensé n'arriverait.
         if (!client.account().authorized) throw XtreamException("identifiants refusés par le fournisseur")
         val groups = client.liveCategories().associate { it.id to it.name }
         client.liveStreamSequence().mapIndexed { i, ch -> ch.toChannel(playlistId, generation, i, groups[ch.categoryId], client) }
+    }
+
+    /** Films puis séries du compte Xtream, écrits par lots dans la même génération que les chaînes. */
+    private suspend fun importXtreamVod(playlistId: String, generation: Int, client: XtreamClient) {
+        val movieCategories = client.vodCategories().associate { it.id to it.name }
+        val seriesCategories = client.seriesCategories().associate { it.id to it.name }
+        val movies = client.movieSequence().map { m ->
+            VodEntity(playlistId = playlistId, generation = generation, kind = "MOVIE", itemId = m.streamId, name = m.name,
+                category = movieCategories[m.categoryId] ?: NO_GROUP, year = m.year, poster = m.poster, rating = m.rating,
+                urlTemplate = client.movieUrlTemplate(m.streamId, m.extension), addedAt = m.added?.times(1_000))
+        }
+        val series = client.seriesSequence().map { s ->
+            VodEntity(playlistId = playlistId, generation = generation, kind = "SERIES", itemId = s.seriesId, name = s.name,
+                category = seriesCategories[s.categoryId] ?: NO_GROUP, year = null, poster = s.cover, rating = s.rating,
+                urlTemplate = "", addedAt = null)
+        }
+        for (chunk in (movies + series).chunked(BATCH_SIZE)) db.withTransaction { db.vod().insertAll(chunk) }
     }
 
     /**
@@ -54,6 +71,8 @@ class Importer(private val db: TitiDatabase) {
         playlistId: String,
         now: Long,
         afterBatch: suspend () -> Unit,
+        /** Étape en plus après les chaînes (la VOD d'un compte Xtream), dans la même génération. */
+        extra: suspend (generation: Int) -> Unit = {},
         channels: (generation: Int) -> Sequence<ChannelEntity>,
     ): ImportResult {
         val playlist = requireNotNull(db.playlists().byId(playlistId)) { "liste inconnue : $playlistId" }
@@ -79,18 +98,21 @@ class Importer(private val db: TitiDatabase) {
                 if (batch.size == BATCH_SIZE) flush()
             }
             flush()
+            extra(generation)
             db.withTransaction {
                 // Dates d'ajout et de modification (tris « par date d'ajout » et « par dernière modification »).
                 db.organize().recordChanges(playlistId, oldGeneration = playlist.activeGeneration, newGeneration = generation, now = now)
                 db.organize().recordFirstSeen(playlistId, generation, now)
                 db.playlists().activate(playlistId, generation, now)
                 db.channels().deleteOtherGenerations(playlistId, keep = generation)
+                db.vod().deleteOtherGenerations(playlistId, keep = generation)
             }
             ImportResult(count, batches)
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             db.withTransaction {
                 db.channels().deleteGeneration(playlistId, generation)
+                db.vod().deleteGeneration(playlistId, generation)
                 if (firstImport) db.playlists().activate(playlistId, 0, now)
                 db.playlists().setError(playlistId, e.message ?: "erreur de lecture de la liste")
             }

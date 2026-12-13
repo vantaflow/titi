@@ -38,3 +38,4 @@ lancé par : utilisateur
 | 2026-12-13 | realiser S-17 | en cours | plan écrit ; index et requêtes d abord | stories/S-17.plan.md | — |
 | 2026-12-13 | realiser S-17 | en cours | tâches 1-2 : index FTS4 unicode61 sans accents (chaînes, programmes), début de mot, favoris d abord, programmes passés seulement avec replay (option), historique des recherches, signes FTS neutralisés ; reste VOD (S-22) et écran | CI https://github.com/vantaflow/titi/actions/runs/49125806274 → success | 25 min |
 | 2026-12-13 | realiser S-22 | en cours | plan écrit ; client, import et reprise d abord | stories/S-22.plan.md | — |
+| 2026-12-13 | realiser S-22 | en cours | tâche 1 : client Xtream VOD (catégories, films, séries, fiches, épisodes par saison, adresses {u}/{p}) | CI https://github.com/vantaflow/titi/actions/runs/49126291454 → success | 20 min |
