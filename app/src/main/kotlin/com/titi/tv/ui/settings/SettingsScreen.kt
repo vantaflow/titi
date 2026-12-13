@@ -85,6 +85,10 @@ fun SettingsScreen(
     onBack: () -> Unit,
 ) {
     var plannerNow by remember { mutableStateOf(planner) }
+    // Options simples gardées dans les préférences « titi-look » (lues aussi par l'activité et le démarrage de la box).
+    val look = androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("titi-look", android.content.Context.MODE_PRIVATE)
+    var lookVersion by remember { mutableStateOf(0) }
+    lookVersion.let { } // relu : une option changée redessine la rubrique
     var textRequest by remember { mutableStateOf<TextRequest?>(null) }
     var playerNow by remember { mutableStateOf(player) }
     var section by remember { mutableStateOf(0) }
@@ -119,6 +123,8 @@ fun SettingsScreen(
             },
         ),
         ("Général" to Icons.Filled.Settings) to listOf(
+            lookToggle("Image dans l'image au bouton Accueil", "pipOnHome", look, { lookVersion++ }) { choice = it },
+            lookToggle("Lancer TITI au démarrage de la box", "autostart", look, { lookVersion++ }) { choice = it },
             SettingRow("Au démarrage", start.label) {
                 choice = Choice("Au démarrage", StartScreen.entries.map { it.label }, start.label, { null }) { picked ->
                     StartScreen.entries.first { it.label == picked }.let { start = it; onStartScreen(it) }
@@ -178,5 +184,13 @@ private fun Line(title: String, value: String?, icon: ImageVector?, selected: Bo
             // Valeur grisée ; elle suit la couleur du texte (foncée sur la pastille blanche).
             value?.let { Text(it, fontSize = 13.sp, color = androidx.tv.material3.LocalContentColor.current.copy(alpha = 0.65f)) }
         }
+    }
+}
+
+/** Ligne Oui / Non pour une option des préférences « titi-look ». */
+private fun lookToggle(title: String, key: String, prefs: android.content.SharedPreferences, changed: () -> Unit, open: (Choice?) -> Unit): SettingRow {
+    val on = prefs.getBoolean(key, false)
+    return SettingRow(title, if (on) "Oui" else "Non") {
+        open(Choice(title, listOf("Oui", "Non"), if (on) "Oui" else "Non") { prefs.edit().putBoolean(key, it == "Oui").apply(); changed(); open(null) })
     }
 }

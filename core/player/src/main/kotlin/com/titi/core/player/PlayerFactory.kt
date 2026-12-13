@@ -40,6 +40,23 @@ object PlayerFactory {
         return DefaultTrackSelector(context, builder.build())
     }
 
+    /** Lecteur simple (vignette de la multi-vue) : mêmes connexions réseau, aucun réglage particulier. */
+    fun simplePlayer(context: Context, http: okhttp3.OkHttpClient): androidx.media3.exoplayer.ExoPlayer =
+        androidx.media3.exoplayer.ExoPlayer.Builder(context)
+            .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(http)))
+            .build()
+
+    /**
+     * Nombre de vidéos que la box sait décoder en même temps (décodeurs H.264 matériels), ou null si inconnu.
+     * Sert à limiter la multi-vue.
+     */
+    fun hardwareDecoders(): Int? = runCatching {
+        android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).codecInfos
+            .filter { !it.isEncoder && it.supportedTypes.any { t -> t.equals(MimeTypes.VIDEO_H264, ignoreCase = true) } }
+            .filter { android.os.Build.VERSION.SDK_INT < 29 || it.isHardwareAccelerated }
+            .maxOfOrNull { it.getCapabilitiesForType(MimeTypes.VIDEO_H264).maxSupportedInstances }
+    }.getOrNull()
+
     /** Décodeurs logiciels d'abord pour les types demandés, matériels sinon. */
     private fun selector(s: PlayerSettings) = MediaCodecSelector { mime, secure, tunneling ->
         val all = MediaCodecUtil.getDecoderInfos(mime, secure, tunneling)

@@ -36,4 +36,8 @@ class PlayerActions(
     val recordNow: (ChannelEntity, programEnd: Long?, title: String) -> Unit = { _, _, _ -> },
     val isRecording: (ChannelEntity) -> Boolean = { false },
     val stopRecording: (ChannelEntity) -> Unit = {},
+    /** Ouvre la multi-vue avec la chaîne en cours. */
+    val openMultiview: () -> Unit = {},
+    /** Passe en image dans l'image (la vidéo continue en petit). */
+    val pictureInPicture: () -> Unit = {},
 )

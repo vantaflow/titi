@@ -136,6 +136,8 @@ internal fun OptionsPanel(
                 add("Enregistrer jusqu'à la fin du programme" to { actions.recordNow(channel, p.end, p.title); close() })
             }
         }
+        add("Multi-vue" to { close(); actions.openMultiview() })
+        add("Image dans l'image" to { close(); actions.pictureInPicture() })
         add((if (actions.isFavorite(channel)) "Retirer des favoris" else "Ajouter aux favoris") to { actions.toggleFavorite(channel); close() })
         add("Ouvrir dans un lecteur externe" to { actions.openExternal(); close() })
     }

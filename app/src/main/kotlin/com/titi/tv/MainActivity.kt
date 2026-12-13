@@ -139,7 +139,33 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Écrans du lecteur : plein écran, écran principal (aperçu + guide), recherche, réglages. */
-    private enum class Mode { FULLSCREEN, HOME, SEARCH, SETTINGS, VOD, VOD_PLAYER, RECORDINGS }
+    private enum class Mode { FULLSCREEN, HOME, SEARCH, SETTINGS, VOD, VOD_PLAYER, RECORDINGS, MULTIVIEW }
+
+    /** Vrai pendant l'image dans l'image : seule la vidéo est affichée. */
+    private var inPip by mutableStateOf(false)
+
+    /** Passe en image dans l'image si la box le permet (Android 8 et plus). */
+    private fun enterPip() {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O &&
+            packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)
+        ) {
+            runCatching { enterPictureInPictureMode(android.app.PictureInPictureParams.Builder().setAspectRatio(android.util.Rational(16, 9)).build()) }
+                .onFailure { toast("Image dans l'image indisponible sur cette box") }
+        } else {
+            toast("Image dans l'image indisponible sur cette box")
+        }
+    }
+
+    /** Bouton Accueil pendant le plein écran : image dans l'image si l'option est active (Réglages › Général). */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (mode == Mode.FULLSCREEN && getSharedPreferences("titi-look", MODE_PRIVATE).getBoolean("pipOnHome", false) && player?.exo?.isPlaying == true) enterPip()
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        inPip = isInPictureInPictureMode
+    }
 
     /** Film ou épisode en cours de lecture (mode VOD_PLAYER). */
     private var playing by mutableStateOf<com.titi.tv.ui.vod.VodPlayable?>(null)
@@ -278,6 +304,8 @@ class MainActivity : ComponentActivity() {
             sleepIn = { minutes -> startSleepTimer(minutes, lp) },
             sleepLeft = { sleepAt?.let { ((it - System.currentTimeMillis()) / 60_000 + 1).toInt() } },
             openExternal = { openExternal(lp.url) },
+            openMultiview = { lp.stop(); relaunchLive = true; mode = Mode.MULTIVIEW },
+            pictureInPicture = { enterPip() },
             isFavorite = { it.rowId in favoriteIds },
             toggleFavorite = { c ->
                 lifecycleScope.launch {
@@ -335,7 +363,34 @@ class MainActivity : ComponentActivity() {
                 s.channels.firstOrNull { it.rowId.toString() == currentId }?.let { c -> lp.play(urls.urlOf(c, s.playlists.getValue(c.playlistId))) }
             }
         }
-        if (mode == Mode.FULLSCREEN) {
+        if (inPip) {
+            // Image dans l'image : la vidéo seule, sans panneau.
+            androidx.compose.ui.viewinterop.AndroidView(
+                factory = { ctx -> androidx.media3.ui.PlayerView(ctx).apply { useController = false } },
+                update = { it.player = lp.exo },
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else if (mode == Mode.MULTIVIEW) {
+            val first = currentChannel
+            if (first == null) mode = Mode.FULLSCREEN else {
+                val decoders = remember { com.titi.core.player.PlayerFactory.hardwareDecoders() }
+                // Chaînes proposées : les favoris, puis le groupe de la chaîne en cours.
+                val candidates = remember(catalog, first) {
+                    (catalog?.groups()?.firstOrNull { it.kind == com.titi.core.data.CatalogKind.FAVORITES }?.let { catalog?.channelsIn(it) }.orEmpty() +
+                        s.channels.filter { it.playlistId == first.playlistId && it.groupName == first.groupName }).distinct().take(500)
+                }
+                com.titi.tv.ui.player.MultiviewScreen(
+                    first = first,
+                    candidates = candidates,
+                    nameOf = { catalog?.nameOf(it) ?: it.name },
+                    maxTiles = com.titi.core.player.Multiview.maxTiles(decoders, connections = null),
+                    newPlayer = { com.titi.core.player.PlayerFactory.simplePlayer(this, graph.http) },
+                    urlOf = { c -> urls.urlOf(c, s.playlists.getValue(c.playlistId)) },
+                    onFullscreen = { c -> zapper.select(c.rowId.toString()); mode = Mode.FULLSCREEN },
+                    onExit = { mode = Mode.FULLSCREEN },
+                )
+            }
+        } else if (mode == Mode.FULLSCREEN) {
             val guide: (Int, () -> Unit) -> ((Int) -> List<com.titi.feature.epg.EpgCell>) = { _, redraw -> programsFor(s.channels, redraw) }
             // La lecture est lancée par l'hôte (LaunchedEffect ci-dessus) : le lecteur n'a rien à démarrer lui-même.
             PlayerScreen(s.channels, zapper, lp, programsOf = guide, programNow = programNow, onExitFullscreen = { mode = Mode.HOME }, recents = recents, actions = actions) { }
