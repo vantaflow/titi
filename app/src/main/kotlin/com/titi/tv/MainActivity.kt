@@ -73,6 +73,8 @@ class MainActivity : ComponentActivity() {
         val graph = (application as TitiApp).graph
         // Couleur d'accent choisie dans les réglages (bleu par défaut).
         TitiColors.accentName = getSharedPreferences("titi-look", MODE_PRIVATE).getString("accent", "Bleu") ?: "Bleu"
+        // Écran d'ouverture choisi dans Réglages › Général.
+        if (startScreen() == com.titi.tv.ui.settings.StartScreen.FULLSCREEN) mode = Mode.FULLSCREEN
         val pairing = graph.pairingFlow()
 
         lifecycleScope.launch {
@@ -224,12 +226,15 @@ class MainActivity : ComponentActivity() {
             com.titi.tv.ui.settings.SettingsScreen(
                 siteUrl = graph.siteUrl,
                 version = BuildConfig.VERSION_NAME,
+                listSummary = "${s.playlists.size} liste(s)  ·  ${s.channels.size} chaînes",
+                startScreen = startScreen(),
                 newCode = { withContext(Dispatchers.IO) { graph.deviceStore.load()?.let { d -> runCatching { graph.sync.newCode(d).code }.getOrNull() } } },
                 refresh = { refreshNow(graph) },
                 onAccent = { name ->
                     TitiColors.accentName = name
                     getSharedPreferences("titi-look", MODE_PRIVATE).edit().putString("accent", name).apply()
                 },
+                onStartScreen = { getSharedPreferences("titi-look", MODE_PRIVATE).edit().putString("start", it.name).apply() },
                 onBack = { mode = Mode.HOME },
             )
         } else {
@@ -344,6 +349,11 @@ class MainActivity : ComponentActivity() {
         }
         playerScreen(graph) ?: Screen.Error(results.map { (name, r) -> "$name : ${Redact.urls(r.error ?: "aucune chaîne")}" })
     }
+
+    /** Écran d'ouverture choisi dans les réglages (écran principal par défaut). */
+    private fun startScreen(): com.titi.tv.ui.settings.StartScreen =
+        runCatching { com.titi.tv.ui.settings.StartScreen.valueOf(getSharedPreferences("titi-look", MODE_PRIVATE).getString("start", "HOME")!!) }
+            .getOrDefault(com.titi.tv.ui.settings.StartScreen.HOME)
 }
 
 /** Premier import d'une liste : il peut prendre une minute pour des dizaines de milliers de chaînes. */
@@ -368,4 +378,5 @@ private fun Message(lines: List<String>, onRetry: () -> Unit) {
         Text("Vous pouvez corriger la liste sur titi.ipitivi.com, puis réessayer.", color = TitiColors.TextMuted, fontSize = 16.sp)
         Button(onClick = onRetry, modifier = Modifier.focusRequester(focus)) { Text("Réessayer") }
     }
+
 }
