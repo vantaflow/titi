@@ -31,6 +31,11 @@ class PlannerRulesTest {
         assertEquals(now - hour + day to now - 30 * min + day, PlannerRules.next(r, now))
     }
 
+    @Test fun `un enregistrement répété fini avant l'heure reprend à l'occurrence suivante`() {
+        val r = rec(start = now - 10 * min, end = now + 50 * min, repeat = Repeat.DAILY)
+        assertEquals(now - 10 * min + day, PlannerRules.next(r, now)?.first)
+    }
+
     @Test fun `une répétition hebdomadaire saute de sept jours`() {
         val r = rec(start = now - hour, end = now - 30 * min, repeat = Repeat.WEEKLY)
         assertEquals(now - hour + 7 * day, PlannerRules.next(r, now)?.first)

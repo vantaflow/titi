@@ -93,6 +93,19 @@ fun MultiviewScreen(
 
     LaunchedEffect(Unit) { tiles += open(first); applyVolumes() }
     DisposableEffect(Unit) { onDispose { tiles.forEach { it.player.release() } } }
+    // TITI quitté (touche Accueil) : les vignettes se taisent et libèrent les connexions ; au retour, elles repartent.
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> tiles.forEach { it.player.stop() }
+                androidx.lifecycle.Lifecycle.Event.ON_START -> tiles.forEach { it.player.prepare(); it.player.playWhenReady = true }
+                else -> {}
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
     BackHandler { if (choice != null) choice = null else onExit() }
 
     fun menu() {

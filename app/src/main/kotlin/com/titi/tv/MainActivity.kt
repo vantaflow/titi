@@ -170,6 +170,16 @@ class MainActivity : ComponentActivity() {
         player?.stop() // pas de son ni de données consommées quand TITI n'est plus à l'écran
     }
 
+    /** Augmente à chaque retour dans TITI : la chaîne en cours repart (le lecteur a été arrêté par onStop). */
+    private var resumeTick by mutableStateOf(0)
+    private var stoppedOnce = false
+
+    override fun onStart() {
+        super.onStart()
+        if (stoppedOnce) resumeTick++
+        stoppedOnce = true
+    }
+
     override fun onDestroy() {
         super.onDestroy()
         player?.release()
@@ -234,7 +244,7 @@ class MainActivity : ComponentActivity() {
         var replayRequest by remember { mutableStateOf<Pair<String, Long>?>(null) }
         // La chaîne en cours joue dans tous les modes TV (plein écran comme aperçu de l'écran principal),
         // en direct ou en replay selon la demande.
-        LaunchedEffect(currentId, replayRequest, lp, unlockTick) {
+        LaunchedEffect(currentId, replayRequest, lp, unlockTick, resumeTick) {
             val c = s.channels.firstOrNull { it.rowId.toString() == currentId } ?: return@LaunchedEffect
             // Chaîne bloquée (contrôle parental) : rien ne joue tant que le PIN n'est pas donné.
             if (parental.needsPin(c)) {
@@ -245,10 +255,17 @@ class MainActivity : ComponentActivity() {
                 })
                 return@LaunchedEffect
             }
-            val playlist = s.playlists.getValue(c.playlistId)
-            val live = runCatching { urls.playable(c, playlist, graph.http) }.getOrElse { urls.urlOf(c, playlist) }
+            // Un replay demandé pour une autre chaîne est oublié ; l'effet repart alors une seule fois, en direct.
             val request = replayRequest?.takeIf { it.first == currentId }
-            if (replayRequest != null && request == null) replayRequest = null
+            if (replayRequest != null && request == null) { replayRequest = null; return@LaunchedEffect }
+            val playlist = s.playlists.getValue(c.playlistId)
+            val live = try {
+                urls.playable(c, playlist, graph.http)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e // chaîne changée entre-temps : surtout ne rien lire
+            } catch (e: Exception) {
+                lp.stop(); toast("Le portail n'a pas donné de lien pour cette chaîne"); return@LaunchedEffect
+            }
             if (mode != Mode.VOD_PLAYER) {
                 val url = request?.let { (_, start) ->
                     val now = System.currentTimeMillis()
@@ -347,7 +364,7 @@ class MainActivity : ComponentActivity() {
                 val blocked = when (target) { is ChannelEntity -> parental.isBlocked(target); is com.titi.core.data.CatalogGroup -> parental.isGroupBlocked(target); else -> false }
                 fun apply() { when (target) { is ChannelEntity -> parental.toggle(target); is com.titi.core.data.CatalogGroup -> parental.toggle(target) }; catalogVersion++ }
                 if (!blocked) { apply(); toast("Bloqué : le code PIN sera demandé") }
-                else pinPrompt = PinPrompt("Débloquer : code PIN", onPin = { pin -> if (parental.checkPin(pin)) { pinPrompt = null; apply(); toast("Débloqué") } else toast("Code PIN incorrect") })
+                else pinPrompt = PinPrompt("Débloquer : code PIN", onPin = { pin -> parental.tryPin(pin).let { err -> if (err == null) { pinPrompt = null; apply(); toast("Débloqué") } else toast(err) } })
             },
         )
         // Enregistrements en cours (« liste|nom »), relus après chaque action et toutes les 15 s.
@@ -404,7 +421,10 @@ class MainActivity : ComponentActivity() {
             sleepIn = { minutes -> startSleepTimer(minutes, lp) },
             sleepLeft = { sleepAt?.let { ((it - System.currentTimeMillis()) / 60_000 + 1).toInt() } },
             openExternal = { openExternal(lp.url) },
-            openMultiview = { lp.stop(); relaunchLive = true; mode = Mode.MULTIVIEW },
+            openMultiview = {
+                if (currentChannel != null && parental.needsPin(currentChannel)) toast("Chaîne bloquée : code PIN demandé")
+                else { lp.stop(); relaunchLive = true; mode = Mode.MULTIVIEW }
+            },
             remote = remoteMap,
             lastChannel = { previousId?.let { zapper.select(it) } },
             openSearch = { mode = Mode.SEARCH },
@@ -476,7 +496,7 @@ class MainActivity : ComponentActivity() {
                 relaunchLive = false
                 s.channels.firstOrNull { it.rowId.toString() == currentId }?.let { c ->
                     val p = s.playlists.getValue(c.playlistId)
-                    lp.play(runCatching { urls.playable(c, p, graph.http) }.getOrElse { urls.urlOf(c, p) })
+                    try { lp.play(urls.playable(c, p, graph.http)) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { toast("Le portail n'a pas donné de lien pour cette chaîne") }
                 }
             }
         }
@@ -494,7 +514,8 @@ class MainActivity : ComponentActivity() {
                 // Chaînes proposées : les favoris, puis le groupe de la chaîne en cours.
                 val candidates = remember(catalog, first) {
                     (catalog?.groups()?.firstOrNull { it.kind == com.titi.core.data.CatalogKind.FAVORITES }?.let { catalog?.channelsIn(it) }.orEmpty() +
-                        s.channels.filter { it.playlistId == first.playlistId && it.groupName == first.groupName }).distinct().take(500)
+                        s.channels.filter { it.playlistId == first.playlistId && it.groupName == first.groupName }).distinct()
+                        .filterNot { parental.hasPin && parental.isBlocked(it) }.take(500)
                 }
                 com.titi.tv.ui.player.MultiviewScreen(
                     first = first,
@@ -593,7 +614,7 @@ class MainActivity : ComponentActivity() {
         } else if (mode == Mode.SETTINGS && parental.pinForSettings && parental.hasPin && !settingsUnlocked) {
             LaunchedEffect(Unit) {
                 pinPrompt = PinPrompt("Réglages protégés : code PIN", onPin = { pin ->
-                    if (parental.checkPin(pin)) { settingsUnlocked = true; pinPrompt = null } else toast("Code PIN incorrect")
+                    parental.tryPin(pin).let { err -> if (err == null) { settingsUnlocked = true; pinPrompt = null } else toast(err) }
                 }, onCancel = { mode = Mode.HOME })
             }
         } else if (mode == Mode.SETTINGS) {
@@ -622,7 +643,7 @@ class MainActivity : ComponentActivity() {
                 ),
                 parental = com.titi.tv.ui.settings.ParentalSettings(
                     hasPin = parental.hasPin,
-                    checkPin = parental::checkPin,
+                    checkPin = { parental.tryPin(it) == null },
                     setPin = { parental.setPin(it); catalogVersion++ },
                     duration = parental.duration,
                     onDuration = { parental.duration = it },
@@ -815,7 +836,8 @@ class MainActivity : ComponentActivity() {
         toast("La lecture s'arrêtera dans $minutes min")
         sleepJob = lifecycleScope.launch {
             kotlinx.coroutines.delay(minutes * 60_000L)
-            lp.stop()
+            // Le lecteur a pu être recréé depuis (réglages) : on arrête celui qui joue maintenant.
+            player?.stop()
             sleepAt = null
             toast("Minuterie : lecture arrêtée")
         }

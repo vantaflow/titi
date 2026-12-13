@@ -42,7 +42,6 @@ class ParentalControl(private val prefs: SharedPreferences) {
         return "Code PIN incorrect"
     }
 
-    fun checkPin(pin: String): Boolean = Pin.matches(pin, prefs.getString("pin", null))
 
     fun isBlocked(c: ChannelEntity): Boolean = "c:${c.playlistId}|${c.name}" in blocked || "g:${c.playlistId}|${c.groupName}" in blocked
     fun isGroupBlocked(g: CatalogGroup): Boolean = g.playlistId != null && "g:${g.playlistId}|${g.name}" in blocked

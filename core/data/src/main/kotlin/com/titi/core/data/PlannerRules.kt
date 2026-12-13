@@ -20,9 +20,10 @@ object PlannerRules {
     /** Prochaine occurrence d'un enregistrement répété, après `now` ; null sans répétition. */
     fun next(r: RecordingEntity, now: Long): Pair<Long, Long>? {
         val step = when (r.repeat) { Repeat.NONE -> return null; Repeat.DAILY -> DAY; Repeat.WEEKLY -> 7 * DAY }
+        // Toujours au moins une occurrence plus loin (un enregistrement fini en avance ne repart pas aussitôt).
         var start = r.start
         var end = r.end
-        while (end <= now) { start += step; end += step }
+        do { start += step; end += step } while (end <= now)
         return start to end
     }
 

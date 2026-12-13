@@ -139,6 +139,17 @@ fun SettingsScreen(
         ("Général" to Icons.Filled.Settings) to listOf(
             lookToggle("Image dans l'image au bouton Accueil", "pipOnHome", look, { lookVersion++ }) { choice = it },
             lookToggle("Lancer TITI au démarrage de la box", "autostart", look, { lookVersion++ }) { choice = it },
+            // Fenêtre de rappel et démarrage automatique : Android demande d'autoriser TITI à s'afficher par-dessus.
+            SettingRow(
+                "Afficher par-dessus les autres applis",
+                if (android.provider.Settings.canDrawOverlays(context)) "Autorisé (rappels et démarrage auto)" else "Non autorisé : OK pour ouvrir le réglage d'Android",
+            ) {
+                val intent = android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:" + context.packageName))
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                runCatching { context.startActivity(intent) }.onFailure {
+                    say("Cette box n'a pas ce réglage : adb shell appops set com.titi.tv SYSTEM_ALERT_WINDOW allow")
+                }
+            },
             SettingRow("Sauvegarder mes réglages", "Favoris, groupes, noms, réglages : fichier sur la box") { scope.launch { say(general.backup()) } },
             SettingRow("Restaurer une sauvegarde", "${general.backups().size} sauvegarde(s) sur la box") {
                 val files = general.backups()

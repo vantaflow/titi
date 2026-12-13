@@ -24,7 +24,10 @@ class StreamRecorder(private val http: OkHttpClient) {
 
     private suspend fun copy(url: String, out: OutputStream, until: Long, clock: () -> Long): Long {
         var written = 0L
-        http.newCall(Request.Builder().url(url).build()).execute().use { response ->
+        val call = http.newCall(Request.Builder().url(url).build())
+        // Annuler l'enregistrement coupe la connexion (sinon une lecture bloquée attendrait jusqu'au délai réseau).
+        val stop = coroutineContext[kotlinx.coroutines.Job]?.invokeOnCompletion { if (it != null) call.cancel() }
+        call.execute().use { response ->
             check(response.isSuccessful) { "le serveur a répondu ${response.code}" }
             val input = response.body.byteStream()
             val buffer = ByteArray(64 * 1024)
@@ -36,6 +39,7 @@ class StreamRecorder(private val http: OkHttpClient) {
                 written += n
             }
         }
+        stop?.dispose()
         out.flush()
         return written
     }
@@ -53,13 +57,14 @@ class StreamRecorder(private val http: OkHttpClient) {
                 playlistUrl = resolve(playlistUrl, it); continue
             }
             val segments = lines.filter { it.isNotEmpty() && !it.startsWith("#") }
-            for (s in segments) {
-                if (clock() >= until) break
-                val segmentUrl = resolve(playlistUrl, s)
-                if (seen.add(segmentUrl)) {
-                    val bytes = get(segmentUrl)
-                    out.write(bytes)
-                    written += bytes.size
+            // Segments repérés par leur numéro de séquence (l'adresse peut changer d'un rechargement à l'autre).
+            val firstSequence = lines.firstOrNull { it.startsWith("#EXT-X-MEDIA-SEQUENCE:") }?.substringAfter(':')?.trim()?.toLongOrNull()
+            segments.forEachIndexed { i, s ->
+                if (clock() >= until) return@forEachIndexed
+                val key = firstSequence?.let { (it + i).toString() } ?: resolve(playlistUrl, s)
+                if (seen.add(key)) {
+                    // Un segment qui ne vient pas est sauté : le reste de l'enregistrement continue.
+                    runCatching { get(resolve(playlistUrl, s)) }.onSuccess { bytes -> out.write(bytes); written += bytes.size }
                 }
             }
             out.flush()

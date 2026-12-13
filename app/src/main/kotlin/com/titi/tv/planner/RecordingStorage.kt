@@ -42,13 +42,19 @@ object RecordingStorage {
 
     private fun openSmb(smb: SmbShare, fileName: String): RecordingTarget {
         val client = SMBClient()
-        val connection = client.connect(smb.server)
-        val session = connection.authenticate(AuthenticationContext(smb.user, smb.password.toCharArray(), null))
-        val share = session.connectShare(smb.share) as DiskShare
-        val folder = smb.folder.trim('\\', '/').replace('/', '\\')
-        if (folder.isNotEmpty() && !share.folderExists(folder)) share.mkdir(folder)
-        val path = if (folder.isEmpty()) fileName else "$folder\\$fileName"
-        val file = share.openFile(path, setOf(AccessMask.GENERIC_WRITE), null, SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OVERWRITE_IF, null)
+        // En cas d'échec à mi-chemin (identifiants, partage, fichier), la connexion ouverte est refermée.
+        val (share, session, file, path) = try {
+            val connection = client.connect(smb.server)
+            val session = connection.authenticate(AuthenticationContext(smb.user, smb.password.toCharArray(), null))
+            val share = session.connectShare(smb.share) as DiskShare
+            val folder = smb.folder.trim('\\', '/').replace('/', '\\')
+            if (folder.isNotEmpty() && !share.folderExists(folder)) share.mkdir(folder)
+            val path = if (folder.isEmpty()) fileName else "$folder\\$fileName"
+            SmbOpen(share, session, share.openFile(path, setOf(AccessMask.GENERIC_WRITE), null, SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OVERWRITE_IF, null), path)
+        } catch (e: Exception) {
+            runCatching { client.close() }
+            throw e
+        }
         return RecordingTarget("smb://${smb.server}/${smb.share}/${path.replace('\\', '/')}", file.outputStream, onClose = {
             runCatching { file.close() }; runCatching { share.close() }; runCatching { session.close() }; runCatching { client.close() }
         })
@@ -59,3 +65,6 @@ object RecordingStorage {
         if (location != null && !location.startsWith("smb://")) File(location).delete()
     }
 }
+
+/** Ce qu'il faut garder ouvert pendant l'écriture sur le partage. */
+private data class SmbOpen(val share: DiskShare, val session: com.hierynomus.smbj.session.Session, val file: com.hierynomus.smbj.share.File, val path: String)

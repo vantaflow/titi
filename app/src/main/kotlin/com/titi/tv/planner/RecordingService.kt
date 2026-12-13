@@ -37,13 +37,23 @@ class RecordingService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        startForegroundCompat()
-        val id = intent?.getStringExtra(EXTRA_ID) ?: return START_NOT_STICKY
-        when (intent.action) {
-            ACTION_STOP -> jobs.remove(id)?.cancel()
-            else -> if (!jobs.containsKey(id)) jobs[id] = scope.launch { record(id) }.also { it.invokeOnCompletion { jobs.remove(id); stopIfIdle() } }
+        val id = intent?.getStringExtra(EXTRA_ID)
+        if (intent?.action == ACTION_STOP) {
+            // Arrêt demandé : pas de nouveau premier plan ni de WakeLock ; le service s'arrête s'il n'a plus rien à faire.
+            id?.let { jobs[it]?.cancel() }
+            if (jobs.isEmpty()) stopIfIdle()
+            return START_NOT_STICKY
         }
+        startForegroundCompat()
+        if (id == null) { stopIfIdle(); return START_NOT_STICKY }
+        if (!jobs.containsKey(id)) jobs[id] = scope.launch { record(id) }.also { it.invokeOnCompletion { jobs.remove(id); stopIfIdle() } }
         return START_NOT_STICKY
+    }
+
+    /** Android 15 limite les services « synchronisation » à 6 h par jour : au-delà, tout s'arrête proprement. */
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        jobs.values.forEach { it.cancel() }
+        stopIfIdle()
     }
 
     private suspend fun record(id: String) {
@@ -64,6 +74,13 @@ class RecordingService : Service() {
         dao.upsertRecording(r.copy(state = RecordingState.RECORDING, file = target.location, note = target.note))
         Log.i("TITI", "enregistrement : début (${r.title})")
         val result = runCatching { target.use { StreamRecorder(graph.http).record(StreamUrls(graph.secretBox).playable(channel, playlist, graph.http), it.out, until = r.end) } }
+        // Après l'enregistrement (même arrêté à la main, donc coroutine annulée), le bilan doit s'écrire jusqu'au bout.
+        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { finish(id, target, result) }
+    }
+
+    private suspend fun finish(id: String, target: RecordingTarget, result: Result<Long>) {
+        val graph = (application as TitiApp).graph
+        val dao = graph.planner.db.planner()
         val latest = dao.recording(id) ?: return
         val state = when {
             latest.state == RecordingState.CANCELED -> RecordingState.CANCELED
@@ -75,7 +92,8 @@ class RecordingService : Service() {
         dao.upsertRecording(latest.copy(state = state, bytes = result.getOrNull() ?: java.io.File(target.location).takeIf { it.exists() }?.length() ?: 0,
             note = latest.note ?: result.exceptionOrNull()?.takeIf { it !is kotlinx.coroutines.CancellationException }?.let { "Flux interrompu : ${it.message}" }))
         Log.i("TITI", "enregistrement : fin ($state)")
-        graph.planner.scheduleNext(latest)
+        // Un enregistrement annulé ne programme pas sa répétition.
+        if (state != RecordingState.CANCELED) graph.planner.scheduleNext(latest)
     }
 
     private fun startForegroundCompat() {

@@ -104,7 +104,10 @@ class Planner(private val context: Context, val db: PlannerDatabase) {
         for (r in dao.scheduled()) {
             when {
                 r.end <= now -> { dao.upsertRecording(r.copy(state = RecordingState.FAILED, note = "Box éteinte à l'heure prévue")); scheduleNext(r) }
-                r.start <= now -> RecordingService.start(context, r.id)
+                // Au démarrage de la box, Android peut refuser un service de premier plan : l'enregistrement est alors marqué échoué.
+                r.start <= now -> runCatching { RecordingService.start(context, r.id) }.onFailure {
+                    dao.upsertRecording(r.copy(state = RecordingState.FAILED, note = "Android a refusé de démarrer l'enregistrement"))
+                }
                 else -> arm(r)
             }
         }

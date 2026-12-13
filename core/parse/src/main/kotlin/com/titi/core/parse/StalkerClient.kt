@@ -56,8 +56,17 @@ class StalkerClient(portalUrl: String, private val mac: String, private val http
         request("stb", "get_profile")
     }
 
+    /**
+     * Appel authentifié. Le client est partagé (lecteur, multi-vue, enregistrements) : un seul appel à la fois.
+     * Un jeton expiré (réponse vide ou refusée) est redemandé une fois avant d'abandonner.
+     */
+    @Synchronized
     private fun call(type: String, action: String, vararg params: Pair<String, String>): JsonElement? {
         if (token == null) handshake()
+        val first = runCatching { request(type, action, *params) }.getOrNull()
+        if (first != null) return first
+        token = null
+        handshake()
         return request(type, action, *params)
     }
 
