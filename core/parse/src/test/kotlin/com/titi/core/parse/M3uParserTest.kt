@@ -36,7 +36,7 @@ class M3uParserTest {
         assertEquals("Sport", parse("#EXTM3U\n#EXTINF:-1,X\n#EXTGRP:Sport\nhttp://s/3.ts\n").single().group)
     }
 
-    @Test fun `sans nom, le nom vient de tvg-name ; une adresse sans EXTINF est gardée`() {
+    @Test fun `sans nom, le nom vient de tvg-name, une adresse sans EXTINF est gardée`() {
         val entries = parse("#EXTM3U\n#EXTINF:-1 tvg-name=\"Nom TVG\",\nhttp://s/4.ts\nhttp://s/5.ts\n")
         assertEquals(listOf("Nom TVG", "http://s/5.ts"), entries.map { it.name })
     }
