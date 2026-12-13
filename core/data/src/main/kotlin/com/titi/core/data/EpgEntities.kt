@@ -14,6 +14,8 @@ data class EpgSourceEntity(
     @PrimaryKey val id: String,
     val playlistId: String,
     val priority: Int,
+    /** Adresse du guide, identifiants masqués par {u} et {p} (voir Credentials). */
+    val urlTemplate: String = "",
     val shiftMinutes: Int = 0,
     val keepDays: Int = 2,
     val lastUpdate: Long = 0,
