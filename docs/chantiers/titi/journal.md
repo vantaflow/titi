@@ -11,3 +11,5 @@ lancé par : utilisateur
 | 2026-12-13 | decouper | fait | 33 stories, 129 points, epics 0-9 ; porte 1 échouée (F1-F5 corrigés), porte 2 échouée sur un seul point nouveau (S-02 c2 dépendait de S-06) corrigé comme prescrit par le vérificateur, + écarts de forme ; pas de 3e passe | stories/ | 40 min |
 | 2026-12-13 | realiser S-01 | en cours | plan écrit | stories/S-01.plan.md | — |
 | 2026-12-13 | realiser S-01 | fait | Worker : chiffrement AES-GCM+AAD, appareils (clé hachée HMAC), limitation 5/h/IP, journaux sans secret | `npx vitest run` → Tests 9 passed (9) ; tsc et oxlint propres | 35 min |
+| 2026-12-13 | realiser S-04 | en cours | plan écrit | stories/S-04.plan.md | — |
+| 2026-12-13 | realiser S-04 | fait | code télé (6 car., 10 min, usage unique, empreinte HMAC), session signée 30 min, messages clairs, 429 au 11e code faux, contrôle d origine sur les POST | `npx vitest run` → Tests 23 passed (23) ; tsc et oxlint propres | 25 min |
