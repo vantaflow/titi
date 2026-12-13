@@ -4,6 +4,9 @@ import androidx.room.withTransaction
 import com.titi.core.parse.Credentials
 import com.titi.core.parse.M3uEntry
 import com.titi.core.parse.M3uParser
+import com.titi.core.parse.XtreamChannel
+import com.titi.core.parse.XtreamClient
+import com.titi.core.parse.XtreamException
 import okio.BufferedSource
 
 /** Bilan d'un import : nombre de chaînes et de lots écrits, ou message d'erreur. */
@@ -19,12 +22,39 @@ data class ImportResult(val channels: Int, val batches: Int, val error: String? 
  */
 class Importer(private val db: TitiDatabase) {
 
+    /** Importe une liste M3U lue depuis `source`. */
     suspend fun importM3u(
         playlistId: String,
         source: BufferedSource,
         credentials: Credentials,
         now: Long,
         afterBatch: suspend () -> Unit = {},
+    ): ImportResult = importChannels(playlistId, now, afterBatch) { generation ->
+        M3uParser.entries(source).mapIndexed { i, entry -> entry.toChannel(playlistId, generation, i, credentials) }
+    }
+
+    /** Importe le direct d'un compte Xtream (catégories puis chaînes). */
+    suspend fun importXtream(
+        playlistId: String,
+        client: XtreamClient,
+        now: Long,
+        afterBatch: suspend () -> Unit = {},
+    ): ImportResult = importChannels(playlistId, now, afterBatch) { generation ->
+        // Un compte refusé répond quand même « 200 » avec auth=0 : on vérifie d'abord, sinon rien de sensé n'arriverait.
+        if (!client.account().authorized) throw XtreamException("identifiants refusés par le fournisseur")
+        val groups = client.liveCategories().associate { it.id to it.name }
+        client.liveStreamSequence().mapIndexed { i, ch -> ch.toChannel(playlistId, generation, i, groups[ch.categoryId], client) }
+    }
+
+    /**
+     * Cœur de l'import, commun à tous les types de sources : écrit les chaînes de `channels` par lots sous une
+     * nouvelle génération, puis l'active (ou l'efface en cas d'erreur).
+     */
+    private suspend fun importChannels(
+        playlistId: String,
+        now: Long,
+        afterBatch: suspend () -> Unit,
+        channels: (generation: Int) -> Sequence<ChannelEntity>,
     ): ImportResult {
         val playlist = requireNotNull(db.playlists().byId(playlistId)) { "liste inconnue : $playlistId" }
         val generation = playlist.activeGeneration + 1
@@ -43,8 +73,9 @@ class Importer(private val db: TitiDatabase) {
         }
 
         return try {
-            for (entry in M3uParser.entries(source)) {
-                batch += entry.toChannel(playlistId, generation, position = count++, credentials)
+            for (channel in channels(generation)) {
+                batch += channel
+                count++
                 if (batch.size == BATCH_SIZE) flush()
             }
             flush()
@@ -77,6 +108,21 @@ class Importer(private val db: TitiDatabase) {
         catchupMode = attributes["catchup"]?.takeIf { it.isNotBlank() },
         catchupDays = attributes["catchup-days"]?.toIntOrNull() ?: 0,
     )
+
+    private fun XtreamChannel.toChannel(playlistId: String, generation: Int, position: Int, group: String?, client: XtreamClient) =
+        ChannelEntity(
+            playlistId = playlistId,
+            generation = generation,
+            position = position,
+            name = name,
+            groupName = group ?: NO_GROUP,
+            number = number,
+            urlTemplate = client.liveUrlTemplate(streamId),
+            tvgId = epgId,
+            logo = logo,
+            catchupMode = if (archiveDays > 0) "xc" else null,
+            catchupDays = archiveDays,
+        )
 
     companion object {
         const val BATCH_SIZE = 2_000

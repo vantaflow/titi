@@ -49,10 +49,14 @@ class XtreamClient(private val baseUrl: String, private val credentials: Credent
         }
 
     /** Appelle `onEach` pour chaque chaîne du direct, au fil de la lecture. */
-    fun liveStreams(onEach: (XtreamChannel) -> Unit) {
+    fun liveStreams(onEach: (XtreamChannel) -> Unit) = liveStreamSequence().forEach(onEach)
+
+    /** Les chaînes du direct en séquence paresseuse : la réponse est lue au fur et à mesure, puis fermée. */
+    fun liveStreamSequence(): Sequence<XtreamChannel> = sequence {
         open("&action=get_live_streams").use { response ->
-            json.decodeToSequence<JsonElement>(response.body.byteStream()).forEach { e ->
-                (e as? JsonObject)?.let { onEach(toChannel(it)) }
+            if (!response.isSuccessful) throw XtreamException("le fournisseur a répondu ${response.code}")
+            for (e in json.decodeToSequence<JsonElement>(response.body.byteStream())) {
+                if (e is JsonObject) yield(toChannel(e))
             }
         }
     }

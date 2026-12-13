@@ -5,6 +5,10 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.titi.core.parse.Credentials
+import com.titi.core.parse.XtreamClient
+import com.titi.core.testing.FakeCatalog
+import com.titi.core.testing.FakeProvider
+import okhttp3.OkHttpClient
 import kotlinx.coroutines.test.runTest
 import okio.Buffer
 import okio.ForwardingSource
@@ -93,5 +97,32 @@ class ImporterTest {
         assertEquals(listOf("Ancienne0", "Ancienne1", "Ancienne2"), db.channels().visible("p1").map { it.name })
         assertEquals(3, db.channels().everything().size)
         assertNotNull(db.playlists().byId("p1")!!.lastError)
+    }
+
+    @Test fun `import Xtream depuis le faux fournisseur, groupes et replay compris`() = runTest {
+        newPlaylist()
+        FakeProvider(FakeCatalog(channels = 4_500, groups = 7)).use { p ->
+            p.start()
+            val client = XtreamClient(p.url("/").trimEnd('/'), Credentials("user", "pass"), OkHttpClient())
+            val result = importer.importXtream("p1", client, now = 1)
+            assertEquals(null, result.error)
+            assertEquals(4_500, result.channels)
+            val visible = db.channels().visible("p1")
+            assertEquals("Groupe 1", visible.first().groupName)
+            assertEquals("${p.url("/").trimEnd('/')}/live/{u}/{p}/1.ts", visible.first().urlTemplate)
+            assertEquals("xc", visible.first { it.name == "Chaîne 3" }.catchupMode)
+            assertEquals(null, visible.first { it.name == "Chaîne 1" }.catchupMode)
+        }
+    }
+
+    @Test fun `import Xtream avec mauvais identifiants - erreur notée, rien d'importé`() = runTest {
+        newPlaylist()
+        FakeProvider(FakeCatalog(channels = 10)).use { p ->
+            p.start()
+            val client = XtreamClient(p.url("/").trimEnd('/'), Credentials("user", "faux"), OkHttpClient())
+            val result = importer.importXtream("p1", client, now = 1)
+            assertEquals(0, db.channels().visible("p1").size)
+            assertNotNull(result.error)
+        }
     }
 }
