@@ -9,3 +9,4 @@ lancé par : utilisateur
 | 2026-12-13 | cadrer | fait | brief : périmètre, H-1..H-6, 7 critères, 6 améliorations | docs/chantiers/titi/brief.md | 10 min |
 | 2026-12-13 | concevoir | fait | D-1..D-30 ; Mistral : 4 P0 traités (D-17..D-21), 8 P1 acceptés, P2 traités ; porte passée | docs/chantiers/titi/conception.md | 25 min |
 | 2026-12-13 | decouper | fait | 33 stories, 129 points, epics 0-9 ; porte 1 échouée (F1-F5 corrigés), porte 2 échouée sur un seul point nouveau (S-02 c2 dépendait de S-06) corrigé comme prescrit par le vérificateur, + écarts de forme ; pas de 3e passe | stories/ | 40 min |
+| 2026-12-13 | realiser S-01 | en cours | plan écrit | stories/S-01.plan.md | — |

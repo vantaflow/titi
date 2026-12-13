@@ -1,0 +1,13 @@
+name = "titi-sync"
+main = "src/index.ts"
+compatibility_date = "2026-11-30"
+workers_dev = false
+routes = [{ pattern = "titi.ipitivi.com", custom_domain = true }]
+
+# Secrets (wrangler secret put) : SEAL_KEY, PEPPER, SESSION_SECRET, RELEASE_TOKEN. Jamais ici.
+
+[[d1_databases]]
+binding = "DB"
+database_name = "titi_sync"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
