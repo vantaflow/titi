@@ -56,6 +56,21 @@ interface VodDao {
     )
     suspend fun items(playlistId: String, kind: String, category: String? = null): List<VodEntity>
 
+    /** Catégories des films ou des séries d'une liste, dans l'ordre du fournisseur. */
+    @Query(
+        """SELECT v.category FROM vod v JOIN playlists p ON p.id = v.playlistId AND v.generation = p.activeVodGeneration
+           WHERE v.playlistId = :playlistId AND v.kind = :kind GROUP BY v.category ORDER BY MIN(v.rowId)""",
+    )
+    suspend fun categories(playlistId: String, kind: String): List<String>
+
+    /** Une page des titres d'une catégorie (les catalogues comptent des centaines de milliers de titres). */
+    @Query(
+        """SELECT v.* FROM vod v JOIN playlists p ON p.id = v.playlistId AND v.generation = p.activeVodGeneration
+           WHERE v.playlistId = :playlistId AND v.kind = :kind AND v.category = :category
+           ORDER BY v.rowId LIMIT :limit OFFSET :offset""",
+    )
+    suspend fun page(playlistId: String, kind: String, category: String, limit: Int, offset: Int): List<VodEntity>
+
     @Query("DELETE FROM vod WHERE playlistId = :playlistId AND generation <> :keep") suspend fun deleteOtherGenerations(playlistId: String, keep: Int)
 
     @Query("DELETE FROM vod WHERE playlistId = :playlistId AND generation = :generation") suspend fun deleteGeneration(playlistId: String, generation: Int)

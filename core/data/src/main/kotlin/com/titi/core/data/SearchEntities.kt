@@ -43,6 +43,16 @@ interface SearchDao {
     )
     suspend fun programs(match: String, from: Long, limit: Int): List<ProgramEntity>
 
+    /** Recherche de secours par comparaison de texte (sans index), si l'index plein texte ne trouve rien. */
+    @Query(
+        """SELECT c.* FROM channels c JOIN playlists p ON p.id = c.playlistId AND p.enabled = 1 AND c.generation = p.activeGeneration
+           WHERE c.name LIKE :pattern ORDER BY c.position LIMIT :limit""",
+    )
+    suspend fun channelsLike(pattern: String, limit: Int): List<ChannelEntity>
+
+    @Query("SELECT * FROM programs WHERE title LIKE :pattern AND stop > :from ORDER BY start LIMIT :limit")
+    suspend fun programsLike(pattern: String, from: Long, limit: Int): List<ProgramEntity>
+
     @Upsert suspend fun remember(entry: SearchHistoryEntity)
 
     @Query("SELECT * FROM search_history ORDER BY searchedAt DESC LIMIT :limit") suspend fun history(limit: Int): List<SearchHistoryEntity>

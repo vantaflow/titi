@@ -18,7 +18,9 @@ class Search(private val db: TitiDatabase) {
         val match = toMatch(text) ?: return SearchResults(emptyList(), emptyList())
         if (options.keepHistory) db.search().remember(SearchHistoryEntity(text.trim(), now))
 
-        var channels = db.search().channels(match, limit)
+        val pattern = "%" + text.trim().replace(Regex("\\s+"), "%") + "%"
+        // Si l'index plein texte ne trouve rien (index incomplet sur certains appareils), on compare le texte.
+        var channels = db.search().channels(match, limit).ifEmpty { db.search().channelsLike(pattern, limit) }
         if (options.favoritesFirst) {
             val favorites = db.library().favoriteChannels().map { it.playlistId to it.name }.toSet()
             channels = channels.sortedByDescending { (it.playlistId to it.name) in favorites } // tri stable : l'ordre alphabétique reste
@@ -26,7 +28,8 @@ class Search(private val db: TitiDatabase) {
 
         // Programmes des 7 derniers jours au plus ; les passés seulement si leur chaîne a du replay (sauf option).
         val withReplay = db.channels().withReplayEpgIds().toSet()
-        val programs = db.search().programs(match, from = now - 7 * 86_400_000L, limit = limit)
+        val from = now - 7 * 86_400_000L
+        val programs = db.search().programs(match, from = from, limit = limit).ifEmpty { db.search().programsLike(pattern, from, limit) }
             .filter { it.stop > now || options.showPastWithoutReplay || it.epgChannelId in withReplay }
         return SearchResults(channels, programs)
     }

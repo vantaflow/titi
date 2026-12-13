@@ -182,7 +182,8 @@ class MainActivity : ComponentActivity() {
             )
         } else if (mode == Mode.VOD) {
             com.titi.tv.ui.vod.VodScreen(
-                load = { kind -> withContext(Dispatchers.IO) { s.playlists.keys.flatMap { id -> graph.db.vod().items(id, kind) } } },
+                categories = { kind -> withContext(Dispatchers.IO) { s.playlists.keys.flatMap { id -> graph.db.vod().categories(id, kind) }.distinct() } },
+                page = { kind, category, offset -> withContext(Dispatchers.IO) { s.playlists.keys.flatMap { id -> graph.db.vod().page(id, kind, category, 400, offset) } } },
                 details = { v -> vodDetails(graph, s, urls, v) },
                 resumeAt = { pid, key -> withContext(Dispatchers.IO) { com.titi.core.data.Vod(graph.db).resumeChoice(pid, key).second } },
                 onPlay = { item, start ->
@@ -249,6 +250,7 @@ class MainActivity : ComponentActivity() {
     private suspend fun searchHits(graph: AppGraph, s: Screen.Player, text: String): com.titi.tv.ui.search.SearchHits =
         withContext(Dispatchers.IO) {
             val r = com.titi.core.data.Search(graph.db).search(text, com.titi.core.data.SearchOptions(), System.currentTimeMillis(), limit = 60)
+            Log.i(TAG, "recherche : ${r.channels.size} chaînes, ${r.programs.size} programmes")
             val byEpgId = s.channels.filter { it.tvgId != null }.associateBy { it.tvgId }
             com.titi.tv.ui.search.SearchHits(r.channels, r.programs.map { it to byEpgId[it.epgChannelId] })
         }

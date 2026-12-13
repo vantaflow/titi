@@ -58,27 +58,30 @@ data class VodEpisode(val key: String, val season: Int, val number: Int, val tit
 data class VodPlayable(val playlistId: String, val itemKey: String, val title: String, val urlTemplate: String)
 
 /**
- * Films et séries : onglets en haut, catégories à gauche, affiches en grille à droite.
+ * Films et séries : onglets en haut, catégories à gauche, affiches en grille à droite (les 400 premiers titres de la
+ * catégorie choisie : les catalogues comptent des centaines de milliers de titres).
  * OK sur une affiche ouvre sa fiche (résumé, acteurs, Lecture / Reprendre ; épisodes d'une série).
  * Retour : fiche → grille → écran précédent.
  * Tailles pensées pour l'écran d'une box Full HD (960 × 540 dp).
  */
 @Composable
 fun VodScreen(
-    load: suspend (kind: String) -> List<VodEntity>,
+    categories: suspend (kind: String) -> List<String>,
+    page: suspend (kind: String, category: String, offset: Int) -> List<VodEntity>,
     details: suspend (VodEntity) -> VodDetails,
     resumeAt: suspend (playlistId: String, itemKey: String) -> Long,
     onPlay: (VodPlayable, startMs: Long) -> Unit,
     onBack: () -> Unit,
 ) {
     var kind by remember { mutableStateOf("MOVIE") }
-    var items by remember { mutableStateOf<List<VodEntity>?>(null) }
+    var cats by remember { mutableStateOf<List<String>?>(null) }
     var category by remember { mutableStateOf<String?>(null) }
+    var items by remember { mutableStateOf<List<VodEntity>?>(null) }
     var opened by remember { mutableStateOf<VodEntity?>(null) }
-    LaunchedEffect(kind) { items = null; category = null; items = load(kind) }
-
-    val categories = remember(items) { items.orEmpty().map { it.category }.distinct() }
-    val shown = remember(items, category) { items.orEmpty().filter { category == null || it.category == category } }
+    // Catégories d'abord, puis seulement les titres de la catégorie choisie (une page à la fois).
+    LaunchedEffect(kind) { cats = null; category = null; items = null; cats = categories(kind).also { category = it.firstOrNull() } }
+    LaunchedEffect(kind, category) { items = null; items = category?.let { page(kind, it, 0) } ?: emptyList() }
+    val shown = items.orEmpty()
 
     Box(
         Modifier.fillMaxSize().background(TitiColors.Background)
@@ -100,12 +103,11 @@ fun VodScreen(
                     }
                     Spacer(Modifier.height(10.dp))
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.testTag("vod-categories")) {
-                        item { Line("Toutes", category == null) { category = null } }
-                        items(categories) { c -> Line(c, category == c) { category = c } }
+                        items(cats.orEmpty()) { c -> Line(c, category == c) { category = c } }
                     }
                 }
                 when {
-                    items == null -> Message("Chargement…")
+                    cats == null || (items == null && category != null) -> Message("Chargement…")
                     shown.isEmpty() -> Message(if (kind == "MOVIE") "Aucun film pour l'instant : ils se chargent après les chaînes." else "Aucune série pour l'instant : elles se chargent après les chaînes.")
                     else -> LazyVerticalGrid(
                         columns = GridCells.Adaptive(118.dp),

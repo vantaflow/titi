@@ -112,7 +112,7 @@ fun PlayerScreen(
             }
         },
     ) {
-        if (player != null) AndroidView(factory = { ctx -> PlayerView(ctx).apply { useController = false; this.player = player.exo } }, modifier = Modifier.fillMaxSize())
+        if (player != null) AndroidView(factory = { ctx -> PlayerView(ctx).apply { useController = false; isFocusable = false; descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS; this.player = player.exo } }, modifier = Modifier.fillMaxSize())
         StatusOverlay(status)
         typed?.let { NumberEntry(it) }
         if ((infoVisible || tilesOpen) && !listOpen && !guideOpen && current != null) {

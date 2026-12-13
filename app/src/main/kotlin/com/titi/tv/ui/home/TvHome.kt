@@ -171,7 +171,7 @@ private fun PreviewAndInfo(current: ChannelEntity?, player: Player?, program: Ep
     Box(Modifier.fillMaxHeight().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).background(Color.Black)) {
         if (player != null) {
             AndroidView(
-                factory = { ctx -> PlayerView(ctx).apply { useController = false; this.player = player } },
+                factory = { ctx -> PlayerView(ctx).apply { useController = false; isFocusable = false; descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS; this.player = player } },
                 onRelease = { it.player = null },
                 modifier = Modifier.fillMaxSize(),
             )
