@@ -114,8 +114,10 @@ class MainActivity : ComponentActivity() {
         player?.release()
     }
 
-    /** Plein écran (vrai) ou écran principal avec aperçu et guide (faux). */
-    private var fullscreen by mutableStateOf(true)
+    /** Écrans du lecteur : plein écran, écran principal (aperçu + guide), recherche, réglages. */
+    private enum class Mode { FULLSCREEN, HOME, SEARCH, SETTINGS }
+
+    private var mode by mutableStateOf(Mode.FULLSCREEN)
 
     @Composable
     private fun PlayerHost(s: Screen.Player, graph: AppGraph) {
@@ -151,11 +153,28 @@ class MainActivity : ComponentActivity() {
         val programsFor: (List<ChannelEntity>, () -> Unit) -> ((Int) -> List<com.titi.feature.epg.EpgCell>) = { list, redraw ->
             com.titi.tv.app.ProgramsCache(graph.db, lifecycleScope, list, redraw)::programsOf
         }
-        if (fullscreen) {
+        if (mode == Mode.FULLSCREEN) {
             val guide: (Int, () -> Unit) -> ((Int) -> List<com.titi.feature.epg.EpgCell>) = { _, redraw -> programsFor(s.channels, redraw) }
-            PlayerScreen(s.channels, zapper, lp, programsOf = guide, programNow = programNow, onExitFullscreen = { fullscreen = false }, recents = recents) { channel ->
+            PlayerScreen(s.channels, zapper, lp, programsOf = guide, programNow = programNow, onExitFullscreen = { mode = Mode.HOME }, recents = recents) { channel ->
                 lp.play(urls.urlOf(channel, s.playlists.getValue(channel.playlistId)))
             }
+        } else if (mode == Mode.SEARCH) {
+            var history by remember { mutableStateOf<List<String>>(emptyList()) }
+            LaunchedEffect(Unit) { history = withContext(Dispatchers.IO) { com.titi.core.data.Search(graph.db).history() } }
+            com.titi.tv.ui.search.SearchScreen(
+                search = { text -> searchHits(graph, s, text) },
+                history = history,
+                onWatch = { channel -> zapper.select(channel.rowId.toString()); mode = Mode.FULLSCREEN },
+                onBack = { mode = Mode.HOME },
+            )
+        } else if (mode == Mode.SETTINGS) {
+            com.titi.tv.ui.settings.SettingsScreen(
+                siteUrl = graph.siteUrl,
+                version = BuildConfig.VERSION_NAME,
+                newCode = { withContext(Dispatchers.IO) { graph.deviceStore.load()?.let { d -> runCatching { graph.sync.newCode(d).code }.getOrNull() } } },
+                refresh = { refreshNow(graph) },
+                onBack = { mode = Mode.HOME },
+            )
         } else {
             TvHome(
                 playlistName = s.playlists.values.firstOrNull()?.name ?: "TITI",
@@ -164,10 +183,32 @@ class MainActivity : ComponentActivity() {
                 player = lp.exo,
                 nowOnAir = nowOnAir,
                 programsOf = programsFor,
-                onWatch = { channel -> zapper.select(channel.rowId.toString()); fullscreen = true },
-                onBack = { fullscreen = true },
+                onWatch = { channel -> zapper.select(channel.rowId.toString()); mode = Mode.FULLSCREEN },
+                onBack = { mode = Mode.FULLSCREEN },
+                onSearch = { mode = Mode.SEARCH },
+                onSettings = { mode = Mode.SETTINGS },
             )
         }
+    }
+
+    /** Recherche dans les chaînes et le guide ; chaque programme trouvé est relié à sa chaîne (par son tvg-id). */
+    private suspend fun searchHits(graph: AppGraph, s: Screen.Player, text: String): com.titi.tv.ui.search.SearchHits =
+        withContext(Dispatchers.IO) {
+            val r = com.titi.core.data.Search(graph.db).search(text, com.titi.core.data.SearchOptions(), System.currentTimeMillis(), limit = 60)
+            val byEpgId = s.channels.filter { it.tvgId != null }.associateBy { it.tvgId }
+            com.titi.tv.ui.search.SearchHits(r.channels, r.programs.map { it to byEpgId[it.epgChannelId] })
+        }
+
+    /** « Mettre à jour mes listes maintenant » (réglages) : réimport immédiat, puis lecteur rouvert ; rend un bilan. */
+    private suspend fun refreshNow(graph: AppGraph): String = withContext(Dispatchers.IO) {
+        val device = graph.deviceStore.load() ?: return@withContext "Télé inconnue du site."
+        runCatching { graph.listsLoader().loadAll(device) }.fold(
+            onSuccess = { results ->
+                playerScreen(graph)?.let { fresh -> withContext(Dispatchers.Main) { screen = fresh } }
+                results.joinToString("  ·  ") { (name, r) -> if (r.error == null) "$name : ${r.channels} chaînes" else "$name : échec" }
+            },
+            onFailure = { "Échec de la mise à jour : ${Redact.urls(it.message ?: "erreur")}" },
+        )
     }
 
     /**

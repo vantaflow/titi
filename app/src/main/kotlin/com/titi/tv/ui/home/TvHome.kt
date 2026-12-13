@@ -19,12 +19,9 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -83,6 +80,8 @@ fun TvHome(
     programsOf: (List<ChannelEntity>, () -> Unit) -> ((Int) -> List<EpgCell>),
     onWatch: (ChannelEntity) -> Unit,
     onBack: () -> Unit,
+    onSearch: () -> Unit,
+    onSettings: () -> Unit,
 ) {
     val current = channels.firstOrNull { it.rowId.toString() == currentId }
     val groups = remember(channels) { listOf(ALL) + channels.map { it.groupName }.distinct() }
@@ -95,7 +94,7 @@ fun TvHome(
             if (e.type == KeyEventType.KeyDown && e.key == Key.Back) { onBack(); true } else false
         },
     ) {
-        Rail()
+        Rail(onSearch, onSettings)
         GroupColumn(playlistName, groups, group, groupsFocus, onPick = { group = it })
         Column(Modifier.fillMaxHeight().weight(1f).padding(start = 12.dp, top = 18.dp, end = 0.dp)) {
             PreviewAndInfo(current, player, nowOnAir)
@@ -105,25 +104,25 @@ fun TvHome(
     }
 }
 
-/** Barre d'icônes : chaque destination a son icône ; la TV est la destination en cours. */
+/**
+ * Barre d'icônes : chaque destination a son icône ; la TV est la destination en cours.
+ * Films et séries, enregistrements et ma liste apparaîtront avec leurs écrans (aucun bouton sans effet).
+ */
 @Composable
-private fun Rail() = Column(
+private fun Rail(onSearch: () -> Unit, onSettings: () -> Unit) = Column(
     Modifier.fillMaxHeight().width(56.dp).background(Color(0xFF0B0E12)).padding(vertical = 18.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
 ) {
-    RailIcon(Icons.Filled.Search, "Recherche", selected = false)
-    RailIcon(Icons.Filled.Home, "TV", selected = true)
-    RailIcon(Icons.Filled.PlayArrow, "Films et séries", selected = false)
-    RailIcon(Icons.Filled.DateRange, "Enregistrements", selected = false)
-    RailIcon(Icons.Filled.Star, "Ma liste", selected = false)
+    RailIcon(Icons.Filled.Search, "Recherche", selected = false, onSearch)
+    RailIcon(Icons.Filled.Home, "TV", selected = true) {}
     Spacer(Modifier.height(24.dp))
-    RailIcon(Icons.Filled.Settings, "Réglages", selected = false)
+    RailIcon(Icons.Filled.Settings, "Réglages", selected = false, onSettings)
 }
 
 @Composable
-private fun RailIcon(icon: ImageVector, label: String, selected: Boolean) = Surface(
-    onClick = {},
+private fun RailIcon(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) = Surface(
+    onClick = onClick,
     modifier = Modifier.size(40.dp),
     shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(10.dp)),
     scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
