@@ -37,4 +37,11 @@ interface ChannelDao {
     suspend fun deleteGeneration(playlistId: String, generation: Int)
 
     @Query("SELECT * FROM channels") suspend fun everything(): List<ChannelEntity>
+
+    /** Identifiants de guide des chaînes affichées qui ont du replay. */
+    @Query(
+        """SELECT DISTINCT c.tvgId FROM channels c JOIN playlists p ON p.id = c.playlistId AND c.generation = p.activeGeneration
+           WHERE c.catchupMode IS NOT NULL AND c.tvgId IS NOT NULL""",
+    )
+    suspend fun withReplayEpgIds(): List<String>
 }
