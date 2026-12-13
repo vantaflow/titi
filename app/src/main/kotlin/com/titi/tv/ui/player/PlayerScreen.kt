@@ -140,6 +140,8 @@ private fun ChannelRow(c: ChannelEntity, isCurrent: Boolean, modifier: Modifier,
         onClick = onClick,
         modifier = modifier.fillMaxWidth().padding(horizontal = 9.dp),
         shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(RoundedCornerShape(8.dp)),
+        // Pas d'agrandissement au focus : la ligne sortirait de la liste (le numéro touchait le bord de l'écran).
+        scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = 1f),
         colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
             containerColor = Color.Transparent, focusedContainerColor = TitiColors.SurfaceHigh,
         ),
