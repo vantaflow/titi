@@ -42,6 +42,9 @@ interface LibraryDao {
     @Query("DELETE FROM custom_group_members WHERE groupId = :groupId AND playlistId = :playlistId AND channelName = :channelName")
     suspend fun removeMember(groupId: String, playlistId: String, channelName: String)
 
+    @Query("SELECT EXISTS(SELECT 1 FROM custom_group_members WHERE groupId = :groupId AND playlistId = :playlistId AND channelName = :channelName)")
+    suspend fun isMember(groupId: String, playlistId: String, channelName: String): Boolean
+
     @Query("SELECT COALESCE(MAX(position) + 1, 0) FROM custom_group_members WHERE groupId = :groupId")
     suspend fun nextMemberPosition(groupId: String): Int
 

@@ -41,10 +41,12 @@ class Library(private val db: TitiDatabase, private val clock: () -> Long = Syst
         dao.deleteGroupRow(id)
     }
 
-    /** Copie des chaînes dans un groupe (à la fin, sans doublon). */
+    /** Copie des chaînes à la fin d'un groupe. Une chaîne déjà dans le groupe garde sa place. */
     suspend fun copyToGroup(groupId: String, channels: List<ChannelEntity>) = db.withTransaction {
         var position = dao.nextMemberPosition(groupId)
-        for (c in channels) dao.addMember(CustomGroupMemberEntity(groupId, c.playlistId, c.name, position++))
+        for (c in channels) {
+            if (!dao.isMember(groupId, c.playlistId, c.name)) dao.addMember(CustomGroupMemberEntity(groupId, c.playlistId, c.name, position++))
+        }
     }
 
     /** Déplace des chaînes d'un groupe personnalisé vers un autre. */
