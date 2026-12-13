@@ -144,8 +144,9 @@ class EpgGridView(context: Context) : View(context) {
         if (x >= channelColumn && x <= width) canvas.drawLine(x, headerHeight, x, height.toFloat(), nowPaint)
     }
 
-    private fun ellipsize(s: String, paint: TextPaint, width: Float): CharSequence =
-        if (width <= 0) "" else TextUtils.ellipsize(s, paint, width, TextUtils.TruncateAt.END)
+    /** Texte raccourci par « … » pour tenir dans `width` pixels. */
+    private fun ellipsize(s: String, paint: TextPaint, width: Float): String =
+        if (width <= 0) "" else TextUtils.ellipsize(s, paint, width, TextUtils.TruncateAt.END).toString()
 
     private fun clock(t: Long): String = android.text.format.DateFormat.format("HH:mm", t).toString()
 
