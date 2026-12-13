@@ -87,6 +87,7 @@ fun TvHome(
     val current = channels.firstOrNull { it.rowId.toString() == currentId }
     val groups = remember(channels) { listOf(ALL) + channels.map { it.groupName }.distinct() }
     var group by remember { mutableStateOf(current?.groupName ?: ALL) }
+    val groupsFocus = remember { FocusRequester() }
     val shown = remember(channels, group) { if (group == ALL) channels else channels.filter { it.groupName == group } }
 
     Row(
@@ -95,11 +96,11 @@ fun TvHome(
         },
     ) {
         Rail()
-        GroupColumn(playlistName, groups, group, onPick = { group = it })
+        GroupColumn(playlistName, groups, group, groupsFocus, onPick = { group = it })
         Column(Modifier.fillMaxHeight().weight(1f).padding(start = 12.dp, top = 18.dp, end = 0.dp)) {
             PreviewAndInfo(current, player, nowOnAir)
             Spacer(Modifier.height(12.dp))
-            GuideGrid(shown, currentId, programsOf, onWatch, onBack, Modifier.weight(1f))
+            GuideGrid(shown, currentId, programsOf, onWatch, onBack, onExitLeft = { groupsFocus.requestFocus() }, Modifier.weight(1f))
         }
     }
 }
@@ -138,7 +139,7 @@ private fun RailIcon(icon: ImageVector, label: String, selected: Boolean) = Surf
 
 /** Colonne des groupes : nom de la liste en tête, « Toutes les chaînes », puis les groupes du fournisseur. */
 @Composable
-private fun GroupColumn(playlistName: String, groups: List<String>, selected: String, onPick: (String) -> Unit) {
+private fun GroupColumn(playlistName: String, groups: List<String>, selected: String, focus: FocusRequester, onPick: (String) -> Unit) {
     val state = rememberLazyListState(initialFirstVisibleItemIndex = (groups.indexOf(selected) - 4).coerceAtLeast(0))
     Column(Modifier.fillMaxHeight().width(200.dp).padding(top = 18.dp)) {
         Text(playlistName, color = TitiColors.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -147,7 +148,8 @@ private fun GroupColumn(playlistName: String, groups: List<String>, selected: St
             itemsIndexed(groups) { _, g ->
                 Surface(
                     onClick = { onPick(g) },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                    // Le groupe affiché reçoit le focus quand on arrive du guide avec Gauche.
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).then(if (g == selected) Modifier.focusRequester(focus) else Modifier),
                     shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(8.dp)),
                     scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
                     colors = ClickableSurfaceDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = TitiColors.Text,
@@ -204,6 +206,7 @@ private fun GuideGrid(
     programsOf: (List<ChannelEntity>, () -> Unit) -> ((Int) -> List<EpgCell>),
     onWatch: (ChannelEntity) -> Unit,
     onBack: () -> Unit,
+    onExitLeft: () -> Unit,
     modifier: Modifier,
 ) {
     val focus = remember { FocusRequester() }
@@ -218,6 +221,7 @@ private fun GuideGrid(
                 view.programsOf = programsOf(channels) { view.postInvalidate() }
                 view.onPick = { row, _ -> channels.getOrNull(row)?.let(onWatch) }
                 view.onBack = onBack
+                view.onExitLeft = onExitLeft
                 view.focusOn(channels.indexOfFirst { it.rowId.toString() == currentId }.coerceAtLeast(0))
             }
         },

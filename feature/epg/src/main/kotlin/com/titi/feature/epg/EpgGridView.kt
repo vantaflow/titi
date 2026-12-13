@@ -30,6 +30,11 @@ class EpgGridView(context: Context) : View(context) {
     var onPick: (row: Int, cell: EpgCell?) -> Unit = { _, _ -> }
     /** Retour : fermer le guide. */
     var onBack: () -> Unit = {}
+    /**
+     * Gauche alors que la case visée est déjà le programme en cours (ou un programme passé) : on sort du guide vers
+     * ce qui est à sa gauche (la colonne des groupes de l'écran principal). Null : Gauche recule toujours dans le temps.
+     */
+    var onExitLeft: (() -> Unit)? = null
 
     private val density = resources.displayMetrics.density
     private val channelColumn = 200 * density
@@ -87,6 +92,11 @@ class EpgGridView(context: Context) : View(context) {
             else -> return super.onKeyDown(keyCode, event)
         }
         if (rows.isEmpty()) return true
+        val exit = onExitLeft
+        if (move == EpgMove.LEFT && exit != null && focus.time <= now()) {
+            exit()
+            return true
+        }
         focus = layout.move(focus, move, rows.size)
         keepFocusVisible()
         invalidate()
