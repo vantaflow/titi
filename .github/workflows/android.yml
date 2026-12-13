@@ -38,7 +38,12 @@ jobs:
           if git ls-files | grep -E '\.(jks|keystore|p12)$'; then echo "clé de signature dans le dépôt" && exit 1; fi
       - name: Courte vidéo de test pour le faux fournisseur (générée, jamais commitée)
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg > /dev/null
+          # Jusqu'à 3 essais : les miroirs apt de GitHub échouent parfois.
+          for i in 1 2 3; do
+            if sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg > /dev/null; then break; fi
+            echo "apt : essai $i raté, nouvel essai dans 15 s"; sleep 15
+          done
+          command -v ffmpeg > /dev/null
           mkdir -p core/testing/src/main/resources/flux
           ffmpeg -loglevel error -f lavfi -i testsrc=duration=4:size=320x180:rate=25 -f lavfi -i sine=duration=4 \
             -c:v libx264 -preset ultrafast -c:a aac -f mpegts core/testing/src/main/resources/flux/test.ts
