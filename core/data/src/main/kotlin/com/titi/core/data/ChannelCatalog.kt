@@ -27,13 +27,15 @@ class ChannelCatalog(
     private val sort: ChannelSort,
     /** Tri choisi pour un groupe précis (clé de catégorie → tri), à la place du tri global. */
     private val groupSorts: Map<String, ChannelSort> = emptyMap(),
+    /** Nettoyage des noms par liste (préfixes et suffixes à retirer), appliqué quand aucun nom n'a été choisi. */
+    private val cleaners: Map<String, (String) -> String> = emptyMap(),
 ) {
     private val prefs = channelPrefs.associateBy { it.playlistId to it.channelName }
     private val gPrefs = groupPrefs.associateBy { it.playlistId to it.groupName }
     private val stat = stats.associateBy { it.playlistId to it.channelName }
     private val favoriteKeys = favorites.map { it.playlistId to it.name }.toSet()
 
-    fun nameOf(c: ChannelEntity): String = prefs[c.playlistId to c.name]?.customName ?: c.name
+    fun nameOf(c: ChannelEntity): String = prefs[c.playlistId to c.name]?.customName ?: cleaners[c.playlistId]?.invoke(c.name) ?: c.name
     fun isHidden(c: ChannelEntity): Boolean = prefs[c.playlistId to c.name]?.hidden == true
     fun isFavorite(c: ChannelEntity): Boolean = (c.playlistId to c.name) in favoriteKeys
     fun isGroupHidden(playlistId: String, group: String): Boolean = gPrefs[playlistId to group]?.hidden == true

@@ -33,14 +33,18 @@ class ListsLoader(
      * `onProgress(nom de la liste, chaînes déjà chargées)` est appelé après chaque lot écrit.
      */
     suspend fun loadAll(device: Device, onProgress: (String, Int) -> Unit = { _, _ -> }): List<Pair<String, ImportResult>> = sync.lists(device).lists.map { list ->
+        // Ce que la télé sait déjà de la liste (activée ou non, chaînes et VOD actives) est gardé.
+        val known = db.playlists().byId(list.id)
         db.playlists().upsert(
             PlaylistEntity(
                 id = list.id,
                 name = list.name,
                 kind = list.kind.name,
                 position = list.position,
+                enabled = known?.enabled ?: true,
                 sealedSecret = box.seal(secretJson(list).toByteArray()),
-                activeGeneration = db.playlists().byId(list.id)?.activeGeneration ?: 0,
+                activeGeneration = known?.activeGeneration ?: 0,
+                activeVodGeneration = known?.activeVodGeneration ?: 0,
             ),
         )
         list.name to import(list) { written -> onProgress(list.name, written) }

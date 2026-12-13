@@ -286,6 +286,21 @@ class MainActivity : ComponentActivity() {
         var catalog by remember { mutableStateOf<com.titi.core.data.ChannelCatalog?>(null) }
         LaunchedEffect(s, catalogVersion) { catalog = withContext(Dispatchers.IO) { com.titi.tv.app.CatalogLoader.load(graph.db, s.channels, sortPrefs) } }
         val organizer = remember { com.titi.core.data.ChannelOrganizer(graph.db) }
+        // Listes désactivées (pour pouvoir les réactiver depuis les réglages).
+        var disabledPlaylists by remember { mutableStateOf<List<com.titi.core.data.PlaylistEntity>>(emptyList()) }
+        LaunchedEffect(s) { disabledPlaylists = withContext(Dispatchers.IO) { graph.db.playlists().all().filter { !it.enabled } } }
+        // Mise à jour automatique des listes toutes les N heures (Réglages › Listes), en arrière-plan.
+        LaunchedEffect(Unit) {
+            while (true) {
+                kotlinx.coroutines.delay(30 * 60_000L)
+                val hours = getSharedPreferences("titi-lists", MODE_PRIVATE).getInt("interval", 0)
+                val last = getSharedPreferences("titi-lists", MODE_PRIVATE).getLong("lastAuto", 0)
+                if (hours > 0 && System.currentTimeMillis() - last >= hours * 3_600_000L) {
+                    getSharedPreferences("titi-lists", MODE_PRIVATE).edit().putLong("lastAuto", System.currentTimeMillis()).apply()
+                    Log.i(TAG, "listes : mise à jour automatique — ${refreshNow(graph)}")
+                }
+            }
+        }
         val backups = remember { com.titi.tv.app.BackupManager(this, graph.db) }
         val updater = remember { com.titi.tv.app.AppUpdater(this, graph.siteUrl, graph.http) }
         // Une fois par lancement : si une version plus récente existe, TITI la propose.
@@ -426,7 +441,16 @@ class MainActivity : ComponentActivity() {
 
         // Suivi du visionnage : à chaque changement de chaîne, le temps passé sur la précédente est noté
         // (chaînes récentes, historique, tri par temps de visionnage).
-        val tracker = remember { com.titi.core.data.WatchTracker(graph.db) { com.titi.core.data.WatchSettings() } }
+        // Réglages des récents et de l'historique (Réglages › Chaînes), relus à chaque chaîne quittée.
+        val tracker = remember {
+            com.titi.core.data.WatchTracker(graph.db) {
+                val p = getSharedPreferences("titi-sorts", MODE_PRIVATE)
+                com.titi.core.data.WatchSettings(
+                    recentDelayMs = p.getInt("watch.recentDelay", 10) * 1_000L, recentCount = p.getInt("watch.recentCount", 10),
+                    historyDelayMs = p.getInt("watch.historyDelay", 30) * 1_000L, historyDays = p.getInt("watch.historyDays", 7),
+                )
+            }
+        }
         var recents by remember { mutableStateOf<List<ChannelEntity>>(emptyList()) }
         val watching = remember { mutableStateOf<Pair<ChannelEntity, Long>?>(null) }
         LaunchedEffect(currentId) {
@@ -583,6 +607,8 @@ class MainActivity : ComponentActivity() {
                     hiddenGroups = catalog?.groups(includeHidden = true)?.filter { it.hidden }.orEmpty(),
                     onUnhide = { g -> organizeAction { g.playlistId?.let { organizer.setGroupHidden(it, g.name, false) } } },
                     onResetWatchTime = { organizeAction { organizer.resetWatchTime() } },
+                    watch = { key, default -> sortPrefs.getInt("watch.$key", default) },
+                    onWatch = { key, v -> sortPrefs.edit().putInt("watch.$key", v).apply() },
                 ),
                 remote = com.titi.tv.ui.settings.RemoteSettings(
                     map = remoteMap,
@@ -620,6 +646,22 @@ class MainActivity : ComponentActivity() {
                         val release = updater.newer(BuildConfig.VERSION_CODE)
                         if (release == null) "TITI est à jour (version ${BuildConfig.VERSION_NAME})" else updater.install(release)
                     },
+                ),
+                lists = com.titi.tv.ui.settings.ListsSettings(
+                    playlists = s.playlists.values.map { p ->
+                        com.titi.tv.ui.settings.PlaylistRow(p.id, p.name, p.kind, p.enabled, s.channels.count { it.playlistId == p.id },
+                            sortPrefs.getString("names.${p.id}.prefixes", "").orEmpty(), sortPrefs.getString("names.${p.id}.suffixes", "").orEmpty())
+                    } + disabledPlaylists.map { p -> com.titi.tv.ui.settings.PlaylistRow(p.id, p.name, p.kind, false, 0, "", "") },
+                    onEnabled = { id, on ->
+                        lifecycleScope.launch {
+                            withContext(Dispatchers.IO) { graph.db.playlists().setEnabled(id, on) }
+                            toast(if (on) "Liste activée" else "Liste désactivée")
+                            withContext(Dispatchers.IO) { playerScreen(graph) }?.let { screen = it }
+                        }
+                    },
+                    onNames = { id, pre, suf -> sortPrefs.edit().putString("names.$id.prefixes", pre).putString("names.$id.suffixes", suf).apply(); catalogVersion++ },
+                    intervalHours = getSharedPreferences("titi-lists", MODE_PRIVATE).getInt("interval", 0),
+                    onInterval = { getSharedPreferences("titi-lists", MODE_PRIVATE).edit().putInt("interval", it).apply() },
                 ),
                 planner = planner.settings,
                 onPlanner = { planner.settings = it },

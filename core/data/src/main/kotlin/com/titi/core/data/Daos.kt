@@ -13,6 +13,9 @@ interface PlaylistDao {
 
     @Query("SELECT * FROM playlists ORDER BY position") suspend fun all(): List<PlaylistEntity>
 
+    /** Active ou désactive une liste (ses chaînes restent en base, simplement cachées). */
+    @Query("UPDATE playlists SET enabled = :enabled WHERE id = :id") suspend fun setEnabled(id: String, enabled: Boolean)
+
     @Query("UPDATE playlists SET activeGeneration = :generation, lastUpdate = :now, lastError = NULL WHERE id = :id")
     suspend fun activate(id: String, generation: Int, now: Long)
 

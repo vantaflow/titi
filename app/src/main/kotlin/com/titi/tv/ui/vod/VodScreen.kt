@@ -86,9 +86,9 @@ fun VodScreen(
     programs: suspend () -> List<Pair<String, String>> = { emptyList() },
     onProgram: (Int) -> Unit = {},
 ) {
+    var kind by remember { mutableStateOf("MOVIE") }
     var programList by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     LaunchedEffect(kind) { if (kind == "PROGRAM") programList = programs() }
-    var kind by remember { mutableStateOf("MOVIE") }
     var cats by remember { mutableStateOf<List<String>?>(null) }
     var category by remember { mutableStateOf<String?>(null) }
     var items by remember { mutableStateOf<List<VodEntity>?>(null) }

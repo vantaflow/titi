@@ -22,7 +22,7 @@ object CatalogLoader {
         val favorites = library.favorites().mapNotNull { byKey[it.playlistId to it.name] }
         val custom = library.groups().map { g -> g to library.groupChannels(g.id).mapNotNull { byKey[it.playlistId to it.name] } }
         val global = sortOf(sorts.getString("*", null)) ?: ChannelSort.PLAYLIST
-        val perGroup = sorts.all.filterKeys { it != "*" }.mapNotNull { (k, v) -> sortOf(v as? String)?.let { k to it } }.toMap()
+        val perGroup = sorts.all.filterKeys { it != "*" && !it.startsWith("names.") && !it.startsWith("watch.") }.mapNotNull { (k, v) -> sortOf(v as? String)?.let { k to it } }.toMap()
         return ChannelCatalog(
             channels = channels,
             channelPrefs = playlists.flatMap { organize.channelPrefs(it) },
@@ -32,6 +32,7 @@ object CatalogLoader {
             customGroups = custom,
             sort = global,
             groupSorts = perGroup,
+            cleaners = playlists.associateWith { id -> com.titi.core.data.NameCleaner(sorts.getString("names.$id.prefixes", "").orEmpty(), sorts.getString("names.$id.suffixes", "").orEmpty()) },
         )
     }
 

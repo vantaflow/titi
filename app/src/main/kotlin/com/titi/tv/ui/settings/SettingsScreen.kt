@@ -88,6 +88,7 @@ fun SettingsScreen(
     parental: ParentalSettings = ParentalSettings(),
     /** Sauvegarde, restauration et mise à jour (rubrique Général / À propos). */
     general: GeneralSettings = GeneralSettings(),
+    lists: ListsSettings = ListsSettings(),
     onBack: () -> Unit,
 ) {
     var reorderRequest by remember { mutableStateOf<ReorderRequest?>(null) }
@@ -128,7 +129,7 @@ fun SettingsScreen(
                 message = "Mise à jour en cours…"
                 scope.launch { message = refresh() }
             },
-        ),
+        ) + listsRows(lists, { choice = it }, { textRequest = it }),
         ("Lecture" to Icons.Filled.PlayArrow) to playerRows(playerNow, { playerNow = it; onPlayer(it) }, { choice = it }),
         ("Chaînes" to Icons.Filled.Menu) to channelsRows(channels, { choice = it }, say),
         ("Enregistrements et rappels" to Icons.Filled.DateRange) to plannerRows(plannerNow, { plannerNow = it; onPlanner(it) }, { choice = it }, { textRequest = it }),
