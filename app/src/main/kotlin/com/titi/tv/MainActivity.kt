@@ -17,6 +17,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.tv.material3.Button
 import androidx.tv.material3.Text
 import com.titi.core.cloud.PairingState
 import com.titi.core.data.ChannelEntity
@@ -75,7 +80,7 @@ class MainActivity : ComponentActivity() {
                     PairingScreen(state, graph.siteUrl, onRetry = pairing::retry)
                 }
                 is Screen.Player -> PlayerHost(s, graph)
-                is Screen.Error -> Message(s.lines)
+                is Screen.Error -> Message(s.lines, onRetry = { lifecycleScope.launch { screen = loadLists(graph) } })
             }
         }
     }
@@ -115,11 +120,15 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** Échec de chargement : ce qui s'est passé, et un bouton pour réessayer (la liste peut être corrigée sur le site). */
 @Composable
-private fun Message(lines: List<String>) = Column(
-    Modifier.fillMaxSize().background(TitiColors.Background).padding(72.dp),
-    verticalArrangement = Arrangement.spacedBy(12.dp),
-) {
-    Text("Impossible d'afficher les chaînes", color = TitiColors.Text, fontSize = 30.sp)
-    lines.forEach { Text(it, color = TitiColors.TextSoft, fontSize = 18.sp) }
+private fun Message(lines: List<String>, onRetry: () -> Unit) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    Column(Modifier.fillMaxSize().background(TitiColors.Background).padding(72.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Impossible d'afficher les chaînes", color = TitiColors.Text, fontSize = 30.sp)
+        lines.forEach { Text(it, color = TitiColors.TextSoft, fontSize = 18.sp) }
+        Text("Vous pouvez corriger la liste sur titi.ipitivi.com, puis réessayer.", color = TitiColors.TextMuted, fontSize = 16.sp)
+        Button(onClick = onRetry, modifier = Modifier.focusRequester(focus)) { Text("Réessayer") }
+    }
 }

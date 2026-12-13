@@ -44,12 +44,28 @@ class ListsLoader(
     }
 
     private suspend fun import(list: RemoteList): ImportResult = when (list.kind) {
-        ListKind.XTREAM -> Importer(db).importXtream(list.id, XtreamClient(list.url.trimEnd('/'), Credentials(list.username, list.password), http), clock())
-        ListKind.M3U -> http.newCall(Request.Builder().url(list.url).build()).execute().use { response ->
+        ListKind.XTREAM -> importXtream(list.id, list.url.trimEnd('/'), Credentials(list.username, list.password))
+        ListKind.M3U -> importM3uOrXtream(list)
+        ListKind.STALKER -> ImportResult(0, 0, "les portails Stalker arrivent dans une prochaine version")
+    }
+
+    private suspend fun importXtream(playlistId: String, baseUrl: String, credentials: Credentials) =
+        Importer(db).importXtream(playlistId, XtreamClient(baseUrl, credentials, http), clock())
+
+    /**
+     * Une adresse « …/get.php?username=…&password=… » vient d'un serveur Xtream : beaucoup de fournisseurs refusent
+     * le téléchargement de la liste en un bloc mais acceptent l'interface Xtream (player_api.php), plus riche
+     * (catégories, replay, VOD). On essaie donc d'abord Xtream, puis le M3U classique si Xtream échoue.
+     */
+    private suspend fun importM3uOrXtream(list: RemoteList): ImportResult {
+        xtreamOf(list.url)?.let { (base, credentials) ->
+            val viaXtream = importXtream(list.id, base, credentials)
+            if (viaXtream.error == null) return viaXtream
+        }
+        return http.newCall(Request.Builder().url(list.url).build()).execute().use { response ->
             if (!response.isSuccessful) return ImportResult(0, 0, "le fournisseur a répondu ${response.code}")
             Importer(db).importM3u(list.id, response.body.source(), credentialsInUrl(list.url), clock())
         }
-        ListKind.STALKER -> ImportResult(0, 0, "les portails Stalker arrivent dans une prochaine version")
     }
 
     private fun secretJson(l: RemoteList) = JSONObject()
@@ -57,6 +73,16 @@ class ListsLoader(
         .toString()
 
     companion object {
+        /** Adresse du serveur et identifiants si `url` est une liste get.php de serveur Xtream, sinon null. */
+        fun xtreamOf(url: String): Pair<String, Credentials>? {
+            val u = url.toHttpUrlOrNull() ?: return null
+            val user = u.queryParameter("username").orEmpty()
+            val pass = u.queryParameter("password").orEmpty()
+            if (!u.encodedPath.endsWith("/get.php") || user.isEmpty() || pass.isEmpty()) return null
+            val base = u.newBuilder().encodedPath("/").query(null).build().toString().trimEnd('/')
+            return base to Credentials(user, pass)
+        }
+
         /** Une liste M3U de fournisseur Xtream porte ses identifiants dans l'adresse (username=…&password=…). */
         fun credentialsInUrl(url: String): Credentials {
             val u = url.toHttpUrlOrNull() ?: return Credentials("", "")
