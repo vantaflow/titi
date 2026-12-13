@@ -9,6 +9,9 @@ kotlin { jvmToolchain(21) }
 dependencies {
     api(libs.okhttp)
     implementation(libs.serialization.json)
+    // XmlPullParser : fourni par Android à l'exécution ; ici seulement pour compiler, et kxml2 pour les tests JVM.
+    compileOnly(libs.xmlpull)
+    testImplementation(libs.kxml2)
     testImplementation(libs.junit)
     testImplementation(project(":core:testing"))
 }
