@@ -7,6 +7,7 @@ import { deviceListsRoute } from "./lists";
 import { codePage } from "./pages";
 import { clearSessionCookie, readSession } from "./session";
 import { listsSiteRoute } from "./site-lists";
+import { latestReleaseRoute, publishReleaseRoute } from "./release";
 
 const notAllowed = () => json({ error: "method_not_allowed" }, 405);
 const unauthorized = () => json({ error: "unauthorized" }, 401);
@@ -18,6 +19,8 @@ const sameOrigin = (req: Request) => req.headers.get("Origin") === new URL(req.u
 
 async function deviceRoute(req: Request, env: Env, now: number, p: string, m: string): Promise<Response> {
   if (p === "/v1/devices") return m === "POST" ? createDeviceRoute(req, env, now) : notAllowed();
+  if (p === "/v1/app/latest") return m === "GET" ? latestReleaseRoute(env) : notAllowed();
+  if (p === "/v1/app/release") return m === "POST" ? publishReleaseRoute(req, env, now) : notAllowed();
   const expected: Record<string, string> = { "/v1/lists": "GET", "/v1/code": "POST", "/v1/code/status": "GET" };
   if (!(p in expected)) return json({ error: "not_found" }, 404);
   if (m !== expected[p]) return notAllowed();
