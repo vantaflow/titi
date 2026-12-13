@@ -15,3 +15,4 @@ lancé par : utilisateur
 | 2026-12-13 | realiser S-04 | fait | code télé (6 car., 10 min, usage unique, empreinte HMAC), session signée 30 min, messages clairs, 429 au 11e code faux, contrôle d origine sur les POST | `npx vitest run` → Tests 23 passed (23) ; tsc et oxlint propres | 25 min |
 | 2026-12-13 | realiser S-05 | en cours | plan écrit | stories/S-05.plan.md | — |
 | 2026-12-13 | realiser S-05 | fait | listes en ligne : ajout / modification (mot de passe vide gardé, jamais réaffiché) / suppression / ordre, chiffrées avec AAD, 20 au plus, HTML échappé, 403 autre origine, 404 autre télé ; GET /v1/lists ; D-31 (code simple et expliqué) ajoutée | `npx vitest run` → Tests 40 passed (40) ; tsc : No errors found ; oxlint propre | 35 min |
+| 2026-12-13 | realiser S-02 | en cours | plan écrit | stories/S-02.plan.md | — |

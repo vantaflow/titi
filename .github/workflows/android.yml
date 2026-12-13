@@ -1,0 +1,79 @@
+# Compile et teste l'appli à chaque push ; sur un tag v*, publie l'APK signé en release GitHub.
+name: Android
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths-ignore: ["sync/**", "docs/**", "**.md"]
+  pull_request:
+    paths-ignore: ["sync/**", "docs/**", "**.md"]
+
+# Un nouveau push sur la même branche annule l'exécution précédente (économie de minutes).
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Aucun secret dans le dépôt
+        run: |
+          if git ls-files | grep -E '\.(jks|keystore|p12)$'; then echo "clé de signature dans le dépôt" && exit 1; fi
+      - name: Tests JVM
+        run: ./gradlew --no-daemon test
+      - name: Compilation debug
+        run: ./gradlew --no-daemon assembleDebug
+      - name: Rapports de tests
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: rapports-tests
+          path: "**/build/reports/tests/"
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Clé de signature
+        env:
+          TITI_KEYSTORE_B64: ${{ secrets.TITI_KEYSTORE_B64 }}
+        run: |
+          echo "$TITI_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/titi.keystore"
+          echo "TITI_KEYSTORE_PATH=$RUNNER_TEMP/titi.keystore" >> "$GITHUB_ENV"
+      - name: APK signé
+        env:
+          TITI_KEYSTORE_PASSWORD: ${{ secrets.TITI_KEYSTORE_PASSWORD }}
+          TITI_KEY_ALIAS: titi
+        run: ./gradlew --no-daemon assembleRelease
+      - name: Vérification de la signature et publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          apk="titi-${TAG#v}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$apk"
+          apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort | tail -1)
+          "$apksigner" verify --print-certs "$apk" | head -3
+          gh release create "$TAG" "$apk" --title "TITI ${TAG#v}" --notes "Version ${TAG#v}"
