@@ -19,6 +19,8 @@ class AppGraph(context: Context) {
     val deviceStore = EncryptedDeviceStore(context.getSharedPreferences("titi-device", Context.MODE_PRIVATE), secretBox)
     val sync = SyncClient(siteUrl, http)
     val db: TitiDatabase by lazy { TitiDatabase.open(context) }
+    /** Enregistrements et rappels (base à part, jamais effacée par une mise à jour de TITI). */
+    val planner: com.titi.tv.planner.Planner by lazy { com.titi.tv.planner.Planner(context.applicationContext, com.titi.core.data.PlannerDatabase.open(context)) }
 
     fun pairingFlow() = PairingFlow(sync, deviceStore)
 

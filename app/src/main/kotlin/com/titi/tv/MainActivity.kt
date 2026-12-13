@@ -48,9 +48,19 @@ import kotlinx.coroutines.withContext
  * - Sinon : écran du code télé ; à l'arrivée d'une liste, import puis lecteur.
  */
 class MainActivity : ComponentActivity() {
-    private companion object {
+    companion object {
         /** Étiquette des messages de diagnostic (adb logcat -s TITI). Jamais d'adresse ni d'identifiant dedans. */
-        const val TAG = "TITI"
+        private const val TAG = "TITI"
+        /** Chaîne à regarder dès l'ouverture (« liste|nom »), envoyée par la fenêtre de rappel. */
+        const val EXTRA_WATCH = "watch"
+    }
+
+    /** Chaîne demandée par un rappel (« liste|nom »), traitée par l'écran du lecteur puis effacée. */
+    private var pendingWatch by mutableStateOf<String?>(null)
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        intent.getStringExtra(EXTRA_WATCH)?.let { pendingWatch = it }
     }
 
     /** Ce qu'affiche l'appli : rien encore (null), le lecteur, ou un message d'erreur. */
@@ -78,6 +88,7 @@ class MainActivity : ComponentActivity() {
         // devant pendant un chargement ou une pause (aucune vidéo ne joue alors).
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val graph = (application as TitiApp).graph
+        intent?.getStringExtra(EXTRA_WATCH)?.let { pendingWatch = it }
         // Couleur d'accent choisie dans les réglages (bleu par défaut).
         TitiColors.accentName = getSharedPreferences("titi-look", MODE_PRIVATE).getString("accent", "Bleu") ?: "Bleu"
         playerSettings = com.titi.core.player.PlayerSettings.decode(getSharedPreferences("titi-player", MODE_PRIVATE).getString("settings", null))
@@ -128,7 +139,7 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Écrans du lecteur : plein écran, écran principal (aperçu + guide), recherche, réglages. */
-    private enum class Mode { FULLSCREEN, HOME, SEARCH, SETTINGS, VOD, VOD_PLAYER }
+    private enum class Mode { FULLSCREEN, HOME, SEARCH, SETTINGS, VOD, VOD_PLAYER, RECORDINGS }
 
     /** Film ou épisode en cours de lecture (mode VOD_PLAYER). */
     private var playing by mutableStateOf<com.titi.tv.ui.vod.VodPlayable?>(null)
@@ -173,6 +184,12 @@ class MainActivity : ComponentActivity() {
             }
             prefs.edit().putString("last_channel", "${c.playlistId}|${c.name}").apply()
         }
+        // Chaîne demandée par un rappel : on y va en plein écran.
+        LaunchedEffect(pendingWatch) {
+            val wanted = pendingWatch ?: return@LaunchedEffect
+            s.channels.firstOrNull { "${it.playlistId}|${it.name}" == wanted }?.let { zapper.select(it.rowId.toString()); replayRequest = null; mode = Mode.FULLSCREEN }
+            pendingWatch = null
+        }
         val aspectPrefs = remember { getSharedPreferences("titi-aspect", MODE_PRIVATE) }
         var aspectVersion by remember { mutableStateOf(0) }
         var favoriteIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
@@ -212,6 +229,26 @@ class MainActivity : ComponentActivity() {
             },
             resetPositions = { g -> organizeAction { g.playlistId?.let { organizer.resetPositions(it, g.name) } } },
         )
+        // Enregistrements en cours (« liste|nom »), relus après chaque action et toutes les 15 s.
+        val planner = graph.planner
+        var recordingKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+        var plannerVersion by remember { mutableStateOf(0) }
+        LaunchedEffect(plannerVersion) {
+            while (true) {
+                recordingKeys = withContext(Dispatchers.IO) {
+                    planner.recordings().filter { it.state == com.titi.core.data.RecordingState.RECORDING }.map { "${it.playlistId}|${it.channelName}" }.toSet()
+                }
+                kotlinx.coroutines.delay(15_000)
+            }
+        }
+        fun plannerAction(message: String, block: suspend () -> Unit) {
+            lifecycleScope.launch { withContext(Dispatchers.IO) { block() }; toast(message); plannerVersion++ }
+        }
+        val guidePlanner = com.titi.tv.ui.home.GuidePlanner(
+            recordNow = { c, cell -> plannerAction(if (cell != null) "Enregistrement jusqu'à la fin du programme" else "Enregistrement lancé pour 1 heure") { planner.recordNow(c, cell?.title ?: c.name, cell?.end, untilEnd = cell != null) } },
+            schedule = { c, cell -> plannerAction("Enregistrement programmé") { planner.schedule(c, cell.title, cell.start, cell.end) } },
+            remind = { c, cell -> plannerAction("Rappel ajouté") { planner.remind(c, cell.title, cell.start) } },
+        )
         val actions = com.titi.tv.ui.player.PlayerActions(
             replayStart = replayRequest?.takeIf { it.first == currentId }?.second,
             watchedAt = { replayRequest?.takeIf { it.first == currentId }?.let { it.second + lp.exo.currentPosition } ?: System.currentTimeMillis() },
@@ -250,6 +287,13 @@ class MainActivity : ComponentActivity() {
                     toast(if (on) "Ajoutée aux favoris" else "Retirée des favoris")
                 }
             },
+            recordNow = { c, end, title -> plannerAction(if (end != null) "Enregistrement jusqu'à la fin du programme" else "Enregistrement lancé pour 1 heure") { planner.recordNow(c, title, end, untilEnd = end != null) } },
+            isRecording = { "${it.playlistId}|${it.name}" in recordingKeys },
+            stopRecording = { c ->
+                plannerAction("Enregistrement arrêté") {
+                    planner.recordings().filter { it.state == com.titi.core.data.RecordingState.RECORDING && it.playlistId == c.playlistId && it.channelName == c.name }.forEach(planner::stop)
+                }
+            },
         )
         var nowOnAir by remember { mutableStateOf<com.titi.feature.epg.EpgCell?>(null) }
         val programNow: suspend (ChannelEntity) -> com.titi.feature.epg.EpgCell? = { channel ->
@@ -281,7 +325,7 @@ class MainActivity : ComponentActivity() {
         }
         // Retour au niveau des écrans entiers, quel que soit le focus. Les panneaux (liste, guide, fiche…) ont leur propre
         // BackHandler, composé après celui-ci : ils passent donc avant. TITI ne se ferme jamais par Retour (touche Accueil).
-        BackHandler(enabled = mode == Mode.HOME || mode == Mode.SEARCH || mode == Mode.SETTINGS || mode == Mode.VOD) {
+        BackHandler(enabled = mode == Mode.HOME || mode == Mode.SEARCH || mode == Mode.SETTINGS || mode == Mode.VOD || mode == Mode.RECORDINGS) {
             mode = if (mode == Mode.HOME) Mode.FULLSCREEN else Mode.HOME
         }
         LaunchedEffect(mode) {
@@ -317,12 +361,33 @@ class MainActivity : ComponentActivity() {
                 },
                 onBack = { mode = Mode.HOME },
             )
+        } else if (mode == Mode.RECORDINGS) {
+            com.titi.tv.ui.planner.RecordingsScreen(
+                com.titi.tv.ui.planner.RecordingsActions(
+                    load = { withContext(Dispatchers.IO) { planner.recordings() to planner.reminders() } },
+                    play = { r ->
+                        playing = null
+                        lp.playAt(android.net.Uri.fromFile(java.io.File(r.file!!)).toString(), 0)
+                        relaunchLive = true
+                        mode = Mode.VOD_PLAYER
+                    },
+                    stop = { r -> withContext(Dispatchers.IO) { planner.stopOrCancel(r) }; plannerVersion++ },
+                    delete = { r -> withContext(Dispatchers.IO) { planner.delete(r) }; plannerVersion++ },
+                    deleteReminder = { r -> withContext(Dispatchers.IO) { planner.deleteReminder(r) } },
+                    custom = { start, minutes, repeat ->
+                        currentChannel?.let { c -> withContext(Dispatchers.IO) { planner.schedule(c, c.name, start, start + minutes * 60_000L, repeat, withMargins = false) } }
+                    },
+                    currentChannel = currentChannel?.let { catalog?.nameOf(it) ?: it.name },
+                ),
+                onBack = { mode = Mode.HOME },
+            )
         } else if (mode == Mode.VOD_PLAYER) {
             com.titi.tv.ui.vod.VodPlayerScreen(lp.exo) { position, duration ->
                 playing?.let { item -> lifecycleScope.launch(Dispatchers.IO) { com.titi.core.data.Vod(graph.db).savePosition(item.playlistId, item.itemKey, position, duration) } }
                 lp.stop()
                 relaunchLive = true
-                mode = Mode.VOD
+                // Un enregistrement (pas de fiche VOD) ramène à la liste des enregistrements.
+                mode = if (playing == null) Mode.RECORDINGS else Mode.VOD
             }
         } else if (mode == Mode.SETTINGS) {
             com.titi.tv.ui.settings.SettingsScreen(
@@ -336,6 +401,8 @@ class MainActivity : ComponentActivity() {
                     onUnhide = { g -> organizeAction { g.playlistId?.let { organizer.setGroupHidden(it, g.name, false) } } },
                     onResetWatchTime = { organizeAction { organizer.resetWatchTime() } },
                 ),
+                planner = planner.settings,
+                onPlanner = { planner.settings = it },
                 player = playerSettings,
                 onPlayer = { p ->
                     playerSettings = p
@@ -373,6 +440,8 @@ class MainActivity : ComponentActivity() {
                 onVod = { mode = Mode.VOD },
                 catalog = cat,
                 organize = organize,
+                planner = guidePlanner,
+                onRecordings = { mode = Mode.RECORDINGS },
             )
             }
         }

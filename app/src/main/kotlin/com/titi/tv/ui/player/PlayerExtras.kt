@@ -128,6 +128,14 @@ internal fun OptionsPanel(
             add("Redémarrer le programme" to { actions.replay(channel, p.start); close() })
         }
         if (replaying) add("Revenir au direct" to { actions.goLive(); close() })
+        if (actions.isRecording(channel)) {
+            add("Arrêter l'enregistrement" to { actions.stopRecording(channel); close() })
+        } else {
+            add("Enregistrer 1 heure" to { actions.recordNow(channel, null, program?.title ?: channel.name); close() })
+            program?.takeIf { it.end > System.currentTimeMillis() }?.let { p ->
+                add("Enregistrer jusqu'à la fin du programme" to { actions.recordNow(channel, p.end, p.title); close() })
+            }
+        }
         add((if (actions.isFavorite(channel)) "Retirer des favoris" else "Ajouter aux favoris") to { actions.toggleFavorite(channel); close() })
         add("Ouvrir dans un lecteur externe" to { actions.openExternal(); close() })
     }

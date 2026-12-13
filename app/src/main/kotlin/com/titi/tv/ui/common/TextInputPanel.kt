@@ -35,7 +35,16 @@ import com.titi.tv.ui.theme.TitiColors
  * sur le champ ; « OK » du clavier ou le bouton Valider rend le texte (`onDone`). Retour est géré par l'appelant.
  */
 @Composable
-fun TextInputPanel(title: String, initial: String, onDone: (String) -> Unit, modifier: Modifier = Modifier, hint: String? = null, password: Boolean = false) {
+fun TextInputPanel(
+    title: String,
+    initial: String,
+    onDone: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    hint: String? = null,
+    password: Boolean = false,
+    /** Clavier de chiffres (code PIN). */
+    numeric: Boolean = false,
+) {
     var text by remember { mutableStateOf(initial) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
@@ -49,7 +58,12 @@ fun TextInputPanel(title: String, initial: String, onDone: (String) -> Unit, mod
             textStyle = TextStyle(color = TitiColors.Text, fontSize = 18.sp),
             cursorBrush = SolidColor(TitiColors.Accent),
             visualTransformation = if (password) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done, keyboardType = if (password) androidx.compose.ui.text.input.KeyboardType.NumberPassword else androidx.compose.ui.text.input.KeyboardType.Text),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done, keyboardType = when {
+                numeric && password -> androidx.compose.ui.text.input.KeyboardType.NumberPassword
+                numeric -> androidx.compose.ui.text.input.KeyboardType.Number
+                password -> androidx.compose.ui.text.input.KeyboardType.Password
+                else -> androidx.compose.ui.text.input.KeyboardType.Text
+            }),
             keyboardActions = KeyboardActions(onDone = { onDone(text) }),
             modifier = Modifier.fillMaxWidth().focusRequester(focus)
                 .background(TitiColors.SurfaceHigh, RoundedCornerShape(8.dp))

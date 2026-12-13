@@ -43,6 +43,14 @@ class OrganizeActions(
     val resetPositions: (CatalogGroup) -> Unit,
 )
 
+/** Enregistrer ou se faire rappeler un programme depuis le guide (OK long). */
+class GuidePlanner(
+    val recordNow: (ChannelEntity, com.titi.feature.epg.EpgCell?) -> Unit,
+    val schedule: (ChannelEntity, com.titi.feature.epg.EpgCell) -> Unit,
+    val remind: (ChannelEntity, com.titi.feature.epg.EpgCell) -> Unit,
+    val watchLater: (ChannelEntity, com.titi.feature.epg.EpgCell) -> Unit = { _, _ -> },
+)
+
 /** Ce qui est ouvert par-dessus l'écran principal pour organiser les chaînes. */
 sealed interface OrganizeOverlay {
     data class Menu(val choice: Choice) : OrganizeOverlay
@@ -51,8 +59,26 @@ sealed interface OrganizeOverlay {
 }
 
 /** Menu d'une chaîne (OK long dans le guide). `group` est la catégorie affichée, `hiddenMode` le mode « visibilité ». */
-fun channelMenu(c: ChannelEntity, group: CatalogGroup, catalog: ChannelCatalog, a: OrganizeActions, show: (OrganizeOverlay?) -> Unit): OrganizeOverlay {
+fun channelMenu(
+    c: ChannelEntity,
+    group: CatalogGroup,
+    catalog: ChannelCatalog,
+    a: OrganizeActions,
+    show: (OrganizeOverlay?) -> Unit,
+    cell: com.titi.feature.epg.EpgCell? = null,
+    planner: GuidePlanner? = null,
+): OrganizeOverlay {
     val entries = linkedMapOf<String, () -> Unit>()
+    // Programme visé : à venir → programmer / rappel ; en cours → enregistrer jusqu'à la fin.
+    val now = System.currentTimeMillis()
+    if (planner != null && cell != null && cell.start > now) {
+        entries["Programmer l'enregistrement"] = { planner.schedule(c, cell); show(null) }
+        entries["Ajouter un rappel"] = { planner.remind(c, cell); show(null) }
+    } else if (planner != null && cell != null && cell.end > now) {
+        entries["Enregistrer jusqu'à la fin du programme"] = { planner.recordNow(c, cell); show(null) }
+    } else if (planner != null) {
+        entries["Enregistrer 1 heure"] = { planner.recordNow(c, null); show(null) }
+    }
     entries[if (catalog.isFavorite(c)) "Retirer des favoris" else "Ajouter aux favoris"] = { a.toggleFavorite(c); show(null) }
     entries[if (catalog.isHidden(c)) "Afficher la chaîne" else "Masquer la chaîne"] = { a.setHidden(c, !catalog.isHidden(c)); show(null) }
     entries["Renommer"] = { show(OrganizeOverlay.Input("Renommer la chaîne", catalog.nameOf(c)) { a.rename(c, it); show(null) }) }

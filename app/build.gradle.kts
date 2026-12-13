@@ -16,6 +16,12 @@ val appVersionCode: Int = appVersionName.split(".").map { it.toInt() }.let { (ma
 val keystorePath: String? = System.getenv("TITI_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
 
 android {
+    // Fichiers en double dans les bibliothèques SMB (smbj, BouncyCastle) : sans effet sur l'appli.
+    packaging {
+        resources {
+            excludes += setOf("META-INF/versions/9/OSGI-INF/MANIFEST.MF", "META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/INDEX.LIST")
+        }
+    }
     namespace = "com.titi.tv"
     compileSdk = 37
 
@@ -71,6 +77,8 @@ dependencies {
     implementation(libs.media3.ui)
     implementation(libs.coil.compose)
     implementation(libs.coil.okhttp)
+    // Enregistrements sur un partage réseau Windows / NAS (SMB 2 et 3).
+    implementation(libs.smbj)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)

@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Menu
@@ -79,8 +80,12 @@ fun SettingsScreen(
     onPlayer: (com.titi.core.player.PlayerSettings) -> Unit,
     /** Rubrique « Chaînes » : tri général, groupes masqués à réafficher, remise à zéro du temps de visionnage. */
     channels: ChannelsSettings = ChannelsSettings(),
+    planner: com.titi.tv.planner.PlannerSettings = com.titi.tv.planner.PlannerSettings(),
+    onPlanner: (com.titi.tv.planner.PlannerSettings) -> Unit = {},
     onBack: () -> Unit,
 ) {
+    var plannerNow by remember { mutableStateOf(planner) }
+    var textRequest by remember { mutableStateOf<TextRequest?>(null) }
     var playerNow by remember { mutableStateOf(player) }
     var section by remember { mutableStateOf(0) }
     var code by remember { mutableStateOf<String?>(null) }
@@ -91,7 +96,7 @@ fun SettingsScreen(
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { first.requestFocus() }
     // Retour ferme d'abord le panneau de choix, puis les réglages.
-    BackHandler { if (choice != null) choice = null else onBack() }
+    BackHandler { if (textRequest != null) textRequest = null else if (choice != null) choice = null else onBack() }
 
     val sections: List<Pair<Pair<String, ImageVector>, List<SettingRow>>> = listOf(
         ("Listes" to Icons.AutoMirrored.Filled.List) to listOf(
@@ -105,6 +110,7 @@ fun SettingsScreen(
         ),
         ("Lecture" to Icons.Filled.PlayArrow) to playerRows(playerNow, { playerNow = it; onPlayer(it) }, { choice = it }),
         ("Chaînes" to Icons.Filled.Menu) to channelsRows(channels, { choice = it }, { m -> message = m }),
+        ("Enregistrements et rappels" to Icons.Filled.DateRange) to plannerRows(plannerNow, { plannerNow = it; onPlanner(it) }, { choice = it }, { textRequest = it }),
         ("Apparence" to Icons.Filled.Star) to listOf(
             SettingRow("Couleur d'accent", TitiColors.accentName) {
                 choice = Choice("Couleur d'accent", ACCENTS.map { it.first }, TitiColors.accentName, { n -> ACCENTS.firstOrNull { it.first == n }?.second }) {
@@ -146,6 +152,7 @@ fun SettingsScreen(
         }
         // Panneau de choix
         choice?.let { c -> ChoicePanel(c) }
+        textRequest?.let { t -> com.titi.tv.ui.common.TextInputPanel(t.title, t.initial, t.onDone, password = t.password) }
     }
 }
 

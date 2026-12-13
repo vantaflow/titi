@@ -32,4 +32,8 @@ class PlayerActions(
     val openExternal: () -> Unit = {},
     val isFavorite: (ChannelEntity) -> Boolean = { false },
     val toggleFavorite: (ChannelEntity) -> Unit = {},
+    /** Enregistre la chaîne : 1 h, ou jusqu'à la fin du programme (`programEnd`). */
+    val recordNow: (ChannelEntity, programEnd: Long?, title: String) -> Unit = { _, _, _ -> },
+    val isRecording: (ChannelEntity) -> Boolean = { false },
+    val stopRecording: (ChannelEntity) -> Unit = {},
 )

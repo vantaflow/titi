@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
@@ -89,6 +90,8 @@ fun TvHome(
     /** Chaînes telles que la personne les a organisées (favoris, groupes perso, masquage, noms, tris). */
     catalog: com.titi.core.data.ChannelCatalog,
     organize: OrganizeActions,
+    planner: GuidePlanner? = null,
+    onRecordings: () -> Unit = {},
 ) {
     val current = channels.firstOrNull { it.rowId.toString() == currentId }
     // Les chaînes masquées se montrent seulement en mode « Gérer la visibilité ».
@@ -106,7 +109,7 @@ fun TvHome(
     // Retour est géré par l'activité (BackHandler) : il marche même quand aucun élément n'a le focus.
     Box(Modifier.fillMaxSize()) {
     Row(Modifier.fillMaxSize().background(TitiColors.Background)) {
-        Rail(onSearch, onSettings, onVod)
+        Rail(onSearch, onSettings, onVod, onRecordings)
         GroupColumn(
             playlistName, groups, group.key, groupsFocus,
             onPick = { groupKey = it.key },
@@ -121,7 +124,7 @@ fun TvHome(
                 onFocusMoved = { channel, program -> focusedChannel = channel; focusedProgram = program },
                 modifier = Modifier.weight(1f),
                 nameOf = catalog::nameOf,
-                onLongPick = { c -> overlay = channelMenu(c, group, catalog, organize) { overlay = it } },
+                onLongPick = { c, cell -> overlay = channelMenu(c, group, catalog, organize, { overlay = it }, cell, planner) },
             )
         }
     }
@@ -134,7 +137,7 @@ fun TvHome(
  * Enregistrements et ma liste apparaîtront avec leurs écrans (aucun bouton sans effet).
  */
 @Composable
-private fun Rail(onSearch: () -> Unit, onSettings: () -> Unit, onVod: () -> Unit) = Column(
+private fun Rail(onSearch: () -> Unit, onSettings: () -> Unit, onVod: () -> Unit, onRecordings: () -> Unit) = Column(
     Modifier.fillMaxHeight().width(56.dp).background(TitiColors.Rail).padding(vertical = 18.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
@@ -142,6 +145,7 @@ private fun Rail(onSearch: () -> Unit, onSettings: () -> Unit, onVod: () -> Unit
     RailIcon(Icons.Filled.Search, "Recherche", selected = false, onSearch)
     RailIcon(Icons.Filled.Home, "TV", selected = true) {}
     RailIcon(Icons.Filled.PlayArrow, "Films et séries", selected = false, onVod)
+    RailIcon(Icons.Filled.DateRange, "Enregistrements et rappels", selected = false, onRecordings)
     Spacer(Modifier.height(24.dp))
     RailIcon(Icons.Filled.Settings, "Réglages", selected = false, onSettings)
 }
@@ -254,7 +258,7 @@ private fun GuideGrid(
     onFocusMoved: (ChannelEntity?, EpgCell?) -> Unit,
     modifier: Modifier,
     nameOf: (ChannelEntity) -> String = { it.name },
-    onLongPick: (ChannelEntity) -> Unit = {},
+    onLongPick: (ChannelEntity, EpgCell?) -> Unit = { _, _ -> },
 ) {
     val accent = TitiColors.Accent
     val focus = remember { FocusRequester() }
@@ -273,7 +277,7 @@ private fun GuideGrid(
                 val logos = com.titi.tv.app.LogoCache(context) { view.postInvalidate() }
                 view.logoOf = { row -> logos.logoOf(channels.getOrNull(row)?.logo) }
                 view.onPick = { row, cell -> channels.getOrNull(row)?.let { onPick(it, cell) } }
-                view.onLongPick = { row, _ -> channels.getOrNull(row)?.let(onLongPick) }
+                view.onLongPick = { row, cell -> channels.getOrNull(row)?.let { onLongPick(it, cell) } }
                 view.onBack = onBack
                 view.onExitLeft = onExitLeft
                 view.onFocusMoved = { row, cell -> onFocusMoved(channels.getOrNull(row), cell) }
