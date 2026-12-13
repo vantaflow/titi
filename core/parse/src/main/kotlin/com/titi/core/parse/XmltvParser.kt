@@ -7,11 +7,14 @@ import java.time.LocalDateTime
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
+/** Un élément du guide : une chaîne ou un programme. */
+sealed interface XmltvItem
+
 /** Une chaîne déclarée dans le guide. */
-data class XmltvChannel(val id: String, val name: String?, val icon: String?)
+data class XmltvChannel(val id: String, val name: String?, val icon: String?) : XmltvItem
 
 /** Un programme : heures en millisecondes depuis 1970 (UTC). */
-data class XmltvProgram(val channelId: String, val start: Long, val stop: Long, val title: String, val description: String?)
+data class XmltvProgram(val channelId: String, val start: Long, val stop: Long, val title: String, val description: String?) : XmltvItem
 
 /**
  * Lecteur du guide des programmes au format XMLTV, en flux : un guide de plusieurs centaines de Mo est lu
@@ -25,15 +28,26 @@ data class XmltvProgram(val channelId: String, val start: Long, val stop: Long, 
 object XmltvParser {
     private val DATE = DateTimeFormatter.ofPattern("yyyyMMddHHmmss")
 
-    fun parse(input: InputStream, onChannel: (XmltvChannel) -> Unit, onProgram: (XmltvProgram) -> Unit) {
+    fun parse(input: InputStream, onChannel: (XmltvChannel) -> Unit, onProgram: (XmltvProgram) -> Unit) =
+        items(input).forEach { item ->
+            when (item) {
+                is XmltvChannel -> onChannel(item)
+                is XmltvProgram -> onProgram(item)
+            }
+        }
+
+    /** Les éléments du guide en séquence paresseuse : chacun est lu au moment où on le demande. */
+    fun items(input: InputStream): Sequence<XmltvItem> = sequence {
         val xml = XmlPullParserFactory.newInstance().newPullParser()
         xml.setInput(input, null) // null : encodage lu dans l'en-tête XML
         while (xml.next() != XmlPullParser.END_DOCUMENT) {
             if (xml.eventType != XmlPullParser.START_TAG) continue
-            when (xml.name) {
-                "channel" -> readChannel(xml)?.let(onChannel)
-                "programme" -> readProgram(xml)?.let(onProgram)
+            val item = when (xml.name) {
+                "channel" -> readChannel(xml)
+                "programme" -> readProgram(xml)
+                else -> null
             }
+            if (item != null) yield(item)
         }
     }
 

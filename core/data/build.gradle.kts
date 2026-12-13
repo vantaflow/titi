@@ -28,4 +28,5 @@ dependencies {
     testImplementation(libs.androidx.test.ext)
     testImplementation(libs.coroutines.test)
     testImplementation(project(":core:testing"))
+    testImplementation(libs.kxml2)
 }
