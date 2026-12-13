@@ -82,7 +82,9 @@ fun RecordingsScreen(a: RecordingsActions, onBack: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Tab.entries.forEachIndexed { i, t -> Pill(t.label, t == tab, if (i == 0) Modifier.focusRequester(first) else Modifier) { tab = t } }
                 a.currentChannel?.let { name ->
-                    Pill("Nouvel enregistrement", false, Modifier) { choice = customChoice(name, a) { choice = it } { job -> action = job } }
+                    Pill("Nouvel enregistrement", false, Modifier) {
+                        choice = customChoice(name, a, show = { c -> choice = c }, run = { job -> action = job })
+                    }
                 }
             }
             val rows: List<Pair<String, String>> = when (tab) {
@@ -117,7 +119,8 @@ private fun filtered(all: List<RecordingEntity>, tab: Tab) = when (tab) {
 
 private fun recordingChoice(r: RecordingEntity, a: RecordingsActions, close: () -> Unit, run: (suspend () -> Unit) -> Unit): Choice {
     val entries = linkedMapOf<String, () -> Unit>()
-    if (r.state == RecordingState.DONE && r.file != null && !r.file.startsWith("smb://")) entries["Lire"] = { close(); a.play(r) }
+    val file = r.file
+    if (r.state == RecordingState.DONE && file != null && !file.startsWith("smb://")) entries["Lire"] = { close(); a.play(r) }
     if (r.state == RecordingState.RECORDING) entries["Arrêter l'enregistrement"] = { close(); run { a.stop(r) } }
     if (r.state == RecordingState.SCHEDULED) entries["Annuler"] = { close(); run { a.stop(r) } }
     entries["Supprimer"] = { close(); run { a.delete(r) } }
