@@ -33,6 +33,7 @@ jobs:
           if git ls-files | grep -E '\.(jks|keystore|p12)$'; then echo "clé de signature dans le dépôt" && exit 1; fi
       - name: Courte vidéo de test pour le faux fournisseur (générée, jamais commitée)
         run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg > /dev/null
           mkdir -p core/testing/src/main/resources/flux
           ffmpeg -loglevel error -f lavfi -i testsrc=duration=4:size=320x180:rate=25 -f lavfi -i sine=duration=4 \
             -c:v libx264 -preset ultrafast -c:a aac -f mpegts core/testing/src/main/resources/flux/test.ts
