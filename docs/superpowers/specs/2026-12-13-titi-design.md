@@ -37,7 +37,7 @@ Public : le propriétaire et ses proches. TITI n'est pas proposé aux clients IP
 ## 3. Contraintes
 
 - Box de référence : 192.168.0.41 (Android TV), pilotée par adb ; chaque version y est testée sur la vraie liste.
-- Compilation sur la machine IA (192.168.89.106), jamais de build lourd sur le Mac.
+- Compilation et tests sur GitHub Actions ; ni machine IA, ni build lourd sur le Mac.
 - Maquette Claude Design de chaque écran (états vides compris) **avant** d'écrire son interface, puis comparaison
   capture / maquette.
 - Site : Worker Cloudflare neuf sur titi.ipitivi.com (§5), séparé d'IPI.TIVI ; déployé par wrangler.

@@ -32,9 +32,9 @@ qu'Android TV ; toute modification d'IPI.TIVI ou du Worker `billing` ; tout code
 
 ## 6. Hypothèses
 - H-1 : la box de référence (192.168.0.41) redevient pilotable par adb (débogage réseau) ; sinon, captures du
-  propriétaire pour relever le lecteur de référence, et tests automatiques sur émulateur Android TV sur la machine IA.
+  propriétaire pour relever le lecteur de référence, et tests automatiques sur émulateur Android TV dans GitHub Actions.
 - H-2 : la liste de comparaison est une liste Xtream de quelques milliers de chaînes avec guide du fournisseur.
-- H-3 : compilations et émulateur sur la machine IA (192.168.89.106), joignable depuis le Mac.
+- H-3 : compilations et émulateur sur GitHub Actions ; ni machine IA (consigne du propriétaire), ni build lourd sur le Mac.
 - H-4 : APK signé avec une clé propre à TITI, gardée hors du dépôt (coffre CSM + secret GitHub).
 - H-5 : minSdk 23 (box Android TV anciennes), targetSdk le plus récent.
 - H-6 : nom affiché « TITI » ; logo et palette créés pour TITI (maquettes Claude Design).
@@ -44,7 +44,8 @@ qu'Android TV ; toute modification d'IPI.TIVI ou du Worker `billing` ; tout code
 2. Une liste saisie en ligne apparaît sur la télé sans autre action, en moins de 10 s après l'enregistrement.
 3. Aucun identifiant IPTV en clair en base, dans un journal ou dans une page (tests).
 4. Chaque fonction de la spec §4 a au moins un test automatisé qui la prouve.
-5. Mesures sur la box (ou l'émulateur à défaut, H-1) : TITI ≤ lecteur de référence pour les 4 mesures de la spec §8.
+5. Mesures sur la box : TITI ≤ lecteur de référence pour les 4 mesures de la spec §8. L'émulateur ne sert que de filet contre les
+   régressions ; sans accès à la box, ce critère est déclaré non prouvé (conception D-20).
 6. Tour visuel de tous les écrans : rien de tronqué, conforme aux maquettes.
 7. CI verte ; APK publié en release GitHub et annoncé par `titi.ipitivi.com/v1/app/latest`.
 
