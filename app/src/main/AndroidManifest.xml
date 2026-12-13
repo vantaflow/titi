@@ -10,6 +10,7 @@
     <!-- allowBackup="false" : la sauvegarde Android ne doit jamais emporter les identifiants des listes (D-17).
          networkSecurityConfig : http permis pour les fournisseurs IPTV, https obligatoire pour titi.ipitivi.com. -->
     <application
+        android:name=".TitiApp"
         android:allowBackup="false"
         android:networkSecurityConfig="@xml/network_security_config"
         android:banner="@drawable/banner"
