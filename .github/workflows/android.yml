@@ -88,3 +88,17 @@ jobs:
           apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort | tail -1)
           "$apksigner" verify --print-certs "$apk" | head -3
           gh release create "$TAG" "$apk" --title "TITI ${TAG#v}" --notes "Version ${TAG#v}"
+          echo "APK=$apk" >> "$GITHUB_ENV"
+      - name: Annonce de la version sur titi.ipitivi.com
+        env:
+          TAG: ${{ github.ref_name }}
+          TITI_RELEASE_TOKEN: ${{ secrets.TITI_RELEASE_TOKEN }}
+        run: |
+          version="${TAG#v}"
+          IFS=. read -r major minor patch <<< "$version"
+          code=$((major * 10000 + minor * 100 + patch))
+          sha=$(sha256sum "$APK" | cut -d' ' -f1)
+          url="https://github.com/vantaflow/titi/releases/download/$TAG/$APK"
+          curl -sf -X POST https://titi.ipitivi.com/v1/app/release \
+            -H "Authorization: Bearer $TITI_RELEASE_TOKEN" -H "Content-Type: application/json" \
+            -d "{\"versionCode\":$code,\"versionName\":\"$version\",\"url\":\"$url\",\"sha256\":\"$sha\"}"
