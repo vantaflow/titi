@@ -66,6 +66,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // L'écran reste allumé tant que TITI est au premier plan : sans cela, l'économiseur d'écran de la box passe
+        // devant pendant un chargement ou une pause (aucune vidéo ne joue alors).
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val graph = (application as TitiApp).graph
         val pairing = graph.pairingFlow()
 
@@ -207,8 +210,11 @@ class MainActivity : ComponentActivity() {
     /** Importe les listes reçues du site, puis ouvre le lecteur (ou dit ce qui a échoué). */
     private suspend fun loadLists(graph: AppGraph): Screen = withContext(Dispatchers.IO) {
         val device = graph.deviceStore.load() ?: return@withContext Screen.Error(listOf("Télé inconnue du site"))
+        val started = System.currentTimeMillis()
         val results = runCatching {
             graph.listsLoader().loadAll(device) { name, count -> screen = Screen.Loading(name, count) }
+        }.onSuccess { list ->
+            list.forEach { (name, r) -> Log.i(TAG, "premier chargement « $name » : ${r.channels} chaînes en ${(System.currentTimeMillis() - started) / 1000} s${r.error?.let { e -> ", erreur : ${Redact.urls(e)}" } ?: ""}") }
         }.getOrElse { e ->
             return@withContext Screen.Error(listOf("Échec du chargement : ${Redact.urls(e.message ?: "erreur")}"))
         }
