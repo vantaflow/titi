@@ -18,3 +18,4 @@ lancé par : utilisateur
 | 2026-12-13 | realiser S-02 | en cours | plan écrit | stories/S-02.plan.md | — |
 | 2026-12-13 | realiser S-02 | suspendu | projet Gradle (app, core:model), lanceur TV, nom, bannière, allowBackup=false, réseau par domaine, CI avec annulation ; critères 1, 3, 4 prouvés ; critère 2 (APK signé sur tag) en attente : la création de la clé de signature attend l'accord du propriétaire | CI https://github.com/vantaflow/titi/actions/runs/49118137832 → success (894fc38) | 45 min |
 | 2026-12-13 | realiser S-03 | fait | faux fournisseur M3U / Xtream / Stalker, guide XMLTV, replay, flux MPEG-TS (vidéo générée par ffmpeg dans la CI) | CI https://github.com/vantaflow/titi/actions/runs/49118137832 → success (894fc38) | 30 min |
+| 2026-12-13 | realiser S-07 | en cours | plan écrit ; partie sans écran d abord, écran après maquette | stories/S-07.plan.md | — |
