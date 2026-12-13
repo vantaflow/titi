@@ -66,12 +66,18 @@ class MainActivity : ComponentActivity() {
             val existing = withContext(Dispatchers.IO) { playerScreen(graph) }
             if (existing != null) {
                 screen = existing
+                launch(Dispatchers.IO) { graph.epgLoader().loadAll() }
                 return@launch
             }
             // Pas encore de chaînes : on affiche le code tout de suite, puis on attend l'arrivée d'une liste.
             screen = Screen.Pairing
             launch(Dispatchers.IO) { pairing.run() }
-            pairing.state.collect { state -> if (state is PairingState.ListsReady) screen = loadLists(graph) }
+            pairing.state.collect { state ->
+                if (state is PairingState.ListsReady) {
+                    screen = loadLists(graph)
+                    launch(Dispatchers.IO) { graph.epgLoader().loadAll() }
+                }
+            }
         }
 
         setContent {
@@ -103,7 +109,10 @@ class MainActivity : ComponentActivity() {
         val urls = StreamUrls(graph.secretBox)
         val lp = player ?: LivePlayer(this, graph.http, lifecycleScope).also { player = it }
         val zapper = Zapper(s.channels.map { ZapChannel(it.rowId.toString(), it.number ?: (it.position + 1)) }, startId = null, scope = lifecycleScope)
-        PlayerScreen(s.channels, zapper, lp) { channel -> lp.play(urls.urlOf(channel, s.playlists.getValue(channel.playlistId))) }
+        val guide: (Int, () -> Unit) -> ((Int) -> List<com.titi.feature.epg.EpgCell>) = { _, redraw ->
+            com.titi.tv.app.ProgramsCache(graph.db, lifecycleScope, s.channels, redraw)::programsOf
+        }
+        PlayerScreen(s.channels, zapper, lp, programsOf = guide) { channel -> lp.play(urls.urlOf(channel, s.playlists.getValue(channel.playlistId))) }
     }
 
     /** Lecteur sur les chaînes déjà en base, ou null s'il n'y en a pas. */

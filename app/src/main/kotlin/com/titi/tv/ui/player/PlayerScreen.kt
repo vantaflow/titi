@@ -60,12 +60,19 @@ private const val INFO_PANEL_MS = 4_000L
  * `play(channel)` lance la lecture (l'appelant reconstitue l'adresse).
  */
 @Composable
-fun PlayerScreen(channels: List<ChannelEntity>, zapper: Zapper, player: LivePlayer?, play: (ChannelEntity) -> Unit) {
+fun PlayerScreen(
+    channels: List<ChannelEntity>,
+    zapper: Zapper,
+    player: LivePlayer?,
+    programsOf: ((Int, () -> Unit) -> ((Int) -> List<com.titi.feature.epg.EpgCell>))? = null,
+    play: (ChannelEntity) -> Unit,
+) {
     val currentId by zapper.current.collectAsState()
     val typed by zapper.typedNumber.collectAsState()
     val status = player?.status?.collectAsState()?.value
     val current = channels.firstOrNull { it.rowId.toString() == currentId }
     var listOpen by remember { mutableStateOf(false) }
+    var guideOpen by remember { mutableStateOf(false) }
     var infoVisible by remember { mutableStateOf(true) }
     val focus = remember { FocusRequester() }
 
@@ -76,15 +83,16 @@ fun PlayerScreen(channels: List<ChannelEntity>, zapper: Zapper, player: LivePlay
         delay(INFO_PANEL_MS)
         infoVisible = false
     }
-    LaunchedEffect(listOpen) { if (!listOpen) focus.requestFocus() }
+    LaunchedEffect(listOpen, guideOpen) { if (!listOpen && !guideOpen) focus.requestFocus() }
 
     Box(
         Modifier.fillMaxSize().background(Color.Black).focusRequester(focus).focusable().onKeyEvent { e ->
-            if (e.type != KeyEventType.KeyDown || listOpen) return@onKeyEvent false
+            if (e.type != KeyEventType.KeyDown || listOpen || guideOpen) return@onKeyEvent false
             when (e.key) {
                 Key.DirectionUp, Key.ChannelUp -> { zapper.next(); true }
                 Key.DirectionDown, Key.ChannelDown -> { zapper.previous(); true }
                 Key.DirectionCenter, Key.Enter -> { listOpen = true; true }
+                Key.Guide, Key.DirectionLeft -> { guideOpen = programsOf != null; true }
                 Key.Info -> { infoVisible = !infoVisible; true }
                 else -> digitOf(e.key)?.let { zapper.digit(it); true } ?: false
             }
@@ -95,11 +103,47 @@ fun PlayerScreen(channels: List<ChannelEntity>, zapper: Zapper, player: LivePlay
         typed?.let { NumberEntry(it) }
         if (infoVisible && !listOpen && current != null) InfoPanel(current, Modifier.align(Alignment.BottomCenter))
         if (listOpen) ChannelList(channels, currentId, onPick = { zapper.select(it.rowId.toString()); listOpen = false }, onClose = { listOpen = false })
+        if (guideOpen && programsOf != null) {
+            Guide(
+                channels = channels,
+                currentRow = channels.indexOfFirst { it.rowId.toString() == currentId }.coerceAtLeast(0),
+                programsOf = programsOf,
+                onPick = { row -> channels.getOrNull(row)?.let { zapper.select(it.rowId.toString()) }; guideOpen = false },
+                onClose = { guideOpen = false },
+            )
+        }
     }
 }
 
 private fun digitOf(key: Key): Int? = listOf(Key.Zero, Key.One, Key.Two, Key.Three, Key.Four, Key.Five, Key.Six, Key.Seven, Key.Eight, Key.Nine)
     .indexOf(key).takeIf { it >= 0 }
+
+/**
+ * Guide TV plein écran (vue dessinée sur mesure EpgGridView), ouvert sur la chaîne en cours.
+ * `programsOf(premièreLigne, redessiner)` fournit les programmes d'une ligne, chargés à la demande.
+ */
+@Composable
+private fun Guide(
+    channels: List<ChannelEntity>,
+    currentRow: Int,
+    programsOf: (Int, () -> Unit) -> ((Int) -> List<com.titi.feature.epg.EpgCell>),
+    onPick: (Int) -> Unit,
+    onClose: () -> Unit,
+) {
+    AndroidView(
+        modifier = Modifier.fillMaxSize().testTag("guide"),
+        factory = { ctx ->
+            com.titi.feature.epg.EpgGridView(ctx).apply {
+                rows = channels.map { com.titi.feature.epg.EpgRow("${it.number ?: it.position + 1}", it.name) }
+                this.programsOf = programsOf(currentRow) { postInvalidate() }
+                this.onPick = { row, _ -> onPick(row) }
+                onBack = onClose
+                focusOn(currentRow)
+                post { requestFocus() }
+            }
+        },
+    )
+}
 
 /** Panneau du bas : numéro, nom et groupe de la chaîne. */
 @Composable

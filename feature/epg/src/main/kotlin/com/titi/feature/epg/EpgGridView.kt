@@ -1,0 +1,155 @@
+package com.titi.feature.epg
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.text.TextPaint
+import android.text.TextUtils
+import android.view.KeyEvent
+import android.view.View
+
+/** Une ligne du guide : numéro et nom de la chaîne. */
+data class EpgRow(val number: String, val name: String)
+
+/**
+ * Guide TV en grille, dessiné directement sur le Canvas (aucune vue par case) pour rester fluide
+ * avec des milliers de chaînes : seules les lignes et cases visibles sont dessinées, avec des pinceaux créés une seule
+ * fois (seuls les textes raccourcis « … » créent de petits objets à chaque dessin).
+ *
+ * Données : `rows` (chaînes) et `programsOf(ligne)` (programmes triés). Les flèches déplacent la case visée
+ * (voir EpgLayout) ; OK appelle `onPick(ligne, programme ou null)`.
+ */
+class EpgGridView(context: Context) : View(context) {
+    var rows: List<EpgRow> = emptyList()
+        set(value) { field = value; focus = focus.copy(row = focus.row.coerceIn(0, (value.size - 1).coerceAtLeast(0))); invalidate() }
+    var programsOf: (Int) -> List<EpgCell> = { emptyList() }
+        set(value) { field = value; layout = newLayout(); invalidate() }
+    var now: () -> Long = System::currentTimeMillis
+    var onPick: (row: Int, cell: EpgCell?) -> Unit = { _, _ -> }
+    /** Retour : fermer le guide. */
+    var onBack: () -> Unit = {}
+
+    private val density = resources.displayMetrics.density
+    private val channelColumn = 220 * density
+    private val headerHeight = 40 * density
+    private var layout = newLayout()
+
+    /** Case visée ; au départ, la première chaîne à l'heure actuelle. */
+    var focus = EpgFocus(0, System.currentTimeMillis())
+        private set
+
+    /** Heure du bord gauche de la grille (fait défiler le temps quand la case visée sort de l'écran). */
+    private var origin = alignToHalfHour(System.currentTimeMillis())
+
+    /** Première ligne affichée (défilement vertical). */
+    private var firstRow = 0
+
+    // Couleurs de TITI, et pinceaux créés une seule fois.
+    private val background = Paint().apply { color = Color.parseColor("#0E1116") }
+    private val cellPaint = Paint().apply { color = Color.parseColor("#171B22") }
+    private val pastPaint = Paint().apply { color = Color.parseColor("#12161C") }
+    private val focusPaint = Paint().apply { color = Color.parseColor("#FFB000") }
+    private val nowPaint = Paint().apply { color = Color.parseColor("#FFB000"); strokeWidth = 2 * density }
+    private val text = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#F2F4F7"); textSize = 15 * density }
+    private val textOnFocus = TextPaint(text).apply { color = Color.parseColor("#0E1116") }
+    private val muted = TextPaint(text).apply { color = Color.parseColor("#A9B1BD"); textSize = 13 * density }
+    private val rect = RectF()
+
+    init {
+        isFocusable = true
+        isFocusableInTouchMode = true
+    }
+
+    private fun newLayout() = EpgLayout(pixelsPerMinute = 5 * density, rowHeight = 52 * density, programsOf = programsOf)
+
+    /** Place la case visée sur une chaîne, à l'heure actuelle (ouverture du guide depuis le lecteur). */
+    fun focusOn(row: Int) {
+        val t = now()
+        focus = EpgFocus(row.coerceIn(0, (rows.size - 1).coerceAtLeast(0)), t)
+        origin = alignToHalfHour(t)
+        firstRow = (focus.row - visibleRows() / 2).coerceAtLeast(0)
+        invalidate()
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val move = when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> EpgMove.LEFT
+            KeyEvent.KEYCODE_DPAD_RIGHT -> EpgMove.RIGHT
+            KeyEvent.KEYCODE_DPAD_UP -> EpgMove.UP
+            KeyEvent.KEYCODE_DPAD_DOWN -> EpgMove.DOWN
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                onPick(focus.row, layout.cellAt(focus.row, focus.time)); return true
+            }
+            KeyEvent.KEYCODE_BACK -> { onBack(); return true }
+            else -> return super.onKeyDown(keyCode, event)
+        }
+        if (rows.isEmpty()) return true
+        focus = layout.move(focus, move, rows.size)
+        keepFocusVisible()
+        invalidate()
+        return true
+    }
+
+    /** Fait défiler la grille pour que la case visée reste à l'écran. */
+    private fun keepFocusVisible() {
+        val visible = visibleRows()
+        if (focus.row < firstRow) firstRow = focus.row
+        if (focus.row >= firstRow + visible) firstRow = focus.row - visible + 1
+        val gridWidth = width - channelColumn
+        val x = layout.xOf(focus.time, origin)
+        if (x < 0) origin = alignToHalfHour(focus.time)
+        if (x > gridWidth * 0.8f) origin = alignToHalfHour(focus.time) - 30 * 60_000L
+    }
+
+    private fun visibleRows() = ((height - headerHeight) / layout.rowHeight).toInt().coerceAtLeast(1)
+
+    override fun onDraw(canvas: Canvas) {
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), background)
+        drawTimeHeader(canvas)
+        val last = (firstRow + visibleRows()).coerceAtMost(rows.size)
+        for (row in firstRow until last) drawRow(canvas, row, headerHeight + (row - firstRow) * layout.rowHeight)
+        drawNowLine(canvas)
+    }
+
+    private fun drawTimeHeader(canvas: Canvas) {
+        var t = origin
+        while (layout.xOf(t, origin) < width - channelColumn) {
+            canvas.drawText(clock(t), channelColumn + layout.xOf(t, origin) + 6 * density, headerHeight * 0.65f, muted)
+            t += 30 * 60_000L
+        }
+    }
+
+    private fun drawRow(canvas: Canvas, row: Int, top: Float) {
+        val bottom = top + layout.rowHeight - 2 * density
+        val r = rows[row]
+        canvas.drawText(r.number, 12 * density, top + layout.rowHeight * 0.6f, muted)
+        canvas.drawText(ellipsize(r.name, text, channelColumn - 64 * density), 56 * density, top + layout.rowHeight * 0.6f, text)
+        val nowMs = now()
+        for (cell in programsOf(row)) {
+            val left = channelColumn + layout.xOf(cell.start, origin)
+            val right = left + layout.widthOf(cell)
+            if (right < channelColumn || left > width) continue
+            val focused = row == focus.row && focus.time >= cell.start && focus.time < cell.end
+            rect.set(maxOf(left, channelColumn) + 1 * density, top, right - 1 * density, bottom)
+            canvas.drawRoundRect(rect, 6 * density, 6 * density, if (focused) focusPaint else if (cell.end <= nowMs) pastPaint else cellPaint)
+            val paint = if (focused) textOnFocus else if (cell.end <= nowMs) muted else text
+            canvas.drawText(ellipsize(cell.title, paint, rect.width() - 16 * density), rect.left + 8 * density, top + layout.rowHeight * 0.6f, paint)
+        }
+    }
+
+    private fun drawNowLine(canvas: Canvas) {
+        val x = channelColumn + layout.xOf(now(), origin)
+        if (x >= channelColumn && x <= width) canvas.drawLine(x, headerHeight, x, height.toFloat(), nowPaint)
+    }
+
+    private fun ellipsize(s: String, paint: TextPaint, width: Float): CharSequence =
+        if (width <= 0) "" else TextUtils.ellipsize(s, paint, width, TextUtils.TruncateAt.END)
+
+    private fun clock(t: Long): String = android.text.format.DateFormat.format("HH:mm", t).toString()
+
+    private companion object {
+        fun alignToHalfHour(t: Long) = t - t % (30 * 60_000L)
+    }
+}

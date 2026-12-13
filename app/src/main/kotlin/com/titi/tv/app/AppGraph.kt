@@ -23,4 +23,6 @@ class AppGraph(context: Context) {
     fun pairingFlow() = PairingFlow(sync, deviceStore)
 
     fun listsLoader() = ListsLoader(sync, db, secretBox, http)
+
+    fun epgLoader() = EpgLoader(db, secretBox, http)
 }

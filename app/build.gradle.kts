@@ -67,6 +67,7 @@ dependencies {
     implementation(project(":core:cloud"))
     implementation(project(":core:data"))
     implementation(project(":core:player"))
+    implementation(project(":feature:epg"))
     implementation(libs.media3.ui)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
