@@ -72,7 +72,7 @@ class ChannelOrganizerTest {
         assertEquals(listOf("b", "A", "C"), names(ChannelSort.PLAYLIST))
         assertEquals(listOf("A", "b", "C"), names(ChannelSort.NAME))
         assertEquals("C", names(ChannelSort.ADDED).first())        // apparue au 2e import
-        assertEquals(listOf("b", "C"), names(ChannelSort.MODIFIED).take(2).sorted().let { listOf("b", "C").filter { n -> n in it } })
+        assertEquals("A", names(ChannelSort.MODIFIED).last())    // seule chaîne inchangée depuis le 1er import
         assertEquals(2L, db.organize().stats("p1").first { it.channelName == "b" }.lastChanged) // adresse changée au 2e import
         assertEquals(1L, db.organize().stats("p1").first { it.channelName == "A" }.lastChanged)
         db.organize().addWatchTime("p1", "A", 60_000)
