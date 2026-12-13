@@ -10,6 +10,7 @@ import androidx.room.RoomDatabase
         PlaylistEntity::class, ChannelEntity::class, EpgSourceEntity::class, ProgramEntity::class, EpgOverrideEntity::class,
         FavoriteEntity::class, CustomGroupEntity::class, CustomGroupMemberEntity::class,
         ChannelPrefEntity::class, GroupPrefEntity::class, ChannelStatsEntity::class,
+        RecentEntity::class, HistoryEntity::class,
     ],
     version = 1,
     exportSchema = true,
@@ -20,6 +21,7 @@ abstract class TitiDatabase : RoomDatabase() {
     abstract fun epg(): EpgDao
     abstract fun library(): LibraryDao
     abstract fun organize(): OrganizeDao
+    abstract fun history(): HistoryDao
 
     companion object {
         fun open(context: Context): TitiDatabase = Room.databaseBuilder(context, TitiDatabase::class.java, "titi.db").build()
