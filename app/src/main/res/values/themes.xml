@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Thème système minimal : fond noir sans barre de titre. Les couleurs de TITI sont dans l'interface Compose. -->
+    <style name="Theme.Titi" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
+</resources>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bannière du lanceur TV (320 × 180), provisoire en attendant l'identité visuelle de TITI. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp" android:height="180dp"
+    android:viewportWidth="320" android:viewportHeight="180">
+    <path android:fillColor="#101820" android:pathData="M0,0h320v180h-320z" />
+    <path android:fillColor="#FFB000" android:pathData="M120,50h80v16h-32v64h-16v-64h-32z" />
+</vector>

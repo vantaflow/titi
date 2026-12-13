@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Règles réseau de TITI.
+     - Par défaut, http:// est permis : la plupart des fournisseurs IPTV ne servent leurs listes et leurs flux qu'en http,
+       et TITI ne connaît pas leurs adresses à l'avance (elles viennent des listes de la personne).
+     - Le site de TITI (titi.ipitivi.com), qui transporte les identifiants des listes, n'est joignable qu'en https. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="false">titi.ipitivi.com</domain>
+    </domain-config>
+</network-security-config>
