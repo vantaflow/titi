@@ -31,6 +31,11 @@ jobs:
       - name: Aucun secret dans le dépôt
         run: |
           if git ls-files | grep -E '\.(jks|keystore|p12)$'; then echo "clé de signature dans le dépôt" && exit 1; fi
+      - name: Courte vidéo de test pour le faux fournisseur (générée, jamais commitée)
+        run: |
+          mkdir -p core/testing/src/main/resources/flux
+          ffmpeg -loglevel error -f lavfi -i testsrc=duration=4:size=320x180:rate=25 -f lavfi -i sine=duration=4 \
+            -c:v libx264 -preset ultrafast -c:a aac -f mpegts core/testing/src/main/resources/flux/test.ts
       - name: Tests JVM
         run: ./gradlew --no-daemon test
       - name: Compilation debug

@@ -18,3 +18,4 @@ dependencyResolutionManagement {
 rootProject.name = "titi"
 include(":app")
 include(":core:model")
+include(":core:testing")

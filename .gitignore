@@ -4,3 +4,4 @@ local.properties
 *.keystore
 *.jks
 .idea/
+core/testing/src/main/resources/flux/
