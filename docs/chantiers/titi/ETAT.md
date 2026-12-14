@@ -1,3 +1,28 @@
+# Reprise — arrêt du 2026-12-14 vers 01:00 (S-32 en cours : tour sur la box)
+
+**Où on en est**
+- Box allumée, 0.7.4 installée. Tour commencé ; le propriétaire trouve le zapping lent (« loin du lecteur de référence »).
+- Poussé sur main, **pas encore taggé** (VERSION = 0.7.5) :
+  - `da52022` : films et séries relus une fois par jour au plus (VodRefresh, prefs `titi-vod`, oubliées quand les
+    listes changent) + pause de 40 ms entre lots ; log `zapping : première image en N ms` (LivePlayer) ;
+    focus des panneaux en liste (`ui/common/Focus.kt` requestFocusSoon) et retour du focus au panneau Options.
+  - `eab5e82` : chaîne en cours retrouvée par rowId numérique (`ui/common/Channels.kt`), table par nom construite une fois.
+  - dernier commit : onglets Films / Séries / Programmes en FlowRow (le 3e était un cadre vide).
+- CI de `eab5e82` lancée, résultat non vu : vérifier `gh run list -b main -L3`, puis tag `v0.7.5`, installer, mesurer.
+
+**Constats du tour (0.7.4)**
+- Au lancement, l'import des 236 013 films occupe la box ~1 min : 69 % d'images saccadées, jusqu'à 2,6 s par touche
+  (corrigé dans 0.7.5, à re-mesurer avec `dumpsys gfxinfo com.titi.tv` et `logcat -s TITI | grep zapping`).
+- Démarrage à froid : 644 ms. Décodeur matériel (c2.amlogic) réutilisé entre chaînes.
+- Panneau Options : aucune ligne mise en évidence après un sous-choix (corrigé 0.7.5).
+- Fiche film : ni résumé ni acteurs sur la box alors que `get_vod_info` répond bien depuis le Mac
+  → `XtreamClient.getJson` avale l'erreur (rend null). **À faire** : remonter l'erreur (code HTTP / JSON illisible)
+  dans le journal et à l'écran, et ajouter genre, durée, fond d'image (`backdrop_path` est un tableau).
+- Écran principal : focus sur la barre mais colonne des groupes encore ouverte (mineur).
+
+**Suite** : tag 0.7.5 → mesures zapping (comparer au lecteur de référence, `am force-stop ar.tvplayer.tv` d'abord)
+→ fiche film → fin du tour (guide, recherche, réglages, multi-vue, enregistrements) → S-32 / 1.0.
+
 # TITI — état au 2026-12-13 (fin de soirée, version 0.7.3)
 
 ## Ce qui marche, vérifié sur la box (Mecool, 192.168.0.184, Android 14)

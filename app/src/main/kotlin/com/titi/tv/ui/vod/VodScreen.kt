@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.titi.tv.ui.vod
 
 import kotlinx.coroutines.launch
@@ -125,7 +127,11 @@ fun VodScreen(
         } else {
             Row(Modifier.fillMaxSize().padding(start = 24.dp, top = 24.dp)) {
                 Column(Modifier.fillMaxHeight().width(200.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // Les trois onglets ne tiennent pas sur une ligne de 200 dp : le dernier passe à la ligne.
+                    androidx.compose.foundation.layout.FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         Pill("Films", kind == "MOVIE") { kind = "MOVIE" }
                         Pill("Séries", kind == "SERIES") { kind = "SERIES" }
                         Pill("Programmes", kind == "PROGRAM") { kind = "PROGRAM" }
