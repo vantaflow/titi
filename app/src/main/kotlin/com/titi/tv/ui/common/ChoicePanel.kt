@@ -49,7 +49,7 @@ class Choice(
 @Composable
 fun ChoicePanel(c: Choice, modifier: Modifier = Modifier) {
     val focus = remember(c) { FocusRequester() }
-    LaunchedEffect(c) { focus.requestFocus() }
+    LaunchedEffect(c) { requestFocusSoon(focus) }
     Column(modifier.fillMaxHeight().width(360.dp).background(TitiColors.Surface).padding(vertical = 28.dp, horizontal = 14.dp)) {
         Text(c.title, color = TitiColors.Text, fontSize = 20.sp, modifier = Modifier.padding(start = 14.dp, bottom = 18.dp))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {

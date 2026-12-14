@@ -47,7 +47,7 @@ fun TextInputPanel(
 ) {
     var text by remember { mutableStateOf(initial) }
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    LaunchedEffect(Unit) { com.titi.tv.ui.common.requestFocusSoon(focus) }
     Column(modifier.fillMaxHeight().width(360.dp).background(TitiColors.Surface).padding(vertical = 28.dp, horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text(title, color = TitiColors.Text, fontSize = 20.sp)
         hint?.let { Text(it, color = TitiColors.TextMuted, fontSize = 13.sp) }

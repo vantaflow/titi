@@ -58,17 +58,25 @@ class ListsLoader(
 
     /**
      * Films et séries des listes Xtream (ou get.php lues par Xtream), chargés après les chaînes, en arrière-plan.
-     * Rend une ligne de bilan par liste concernée.
+     * Une liste n'est relue que si c'est dû (VodRefresh : une fois par jour) ; `lastLoaded` et `markLoaded`
+     * lisent et notent la date du dernier chargement réussi. Rend une ligne de bilan par liste concernée.
      */
-    suspend fun loadVod(): List<String> = db.playlists().all().filter { it.enabled }.mapNotNull { p ->
+    suspend fun loadVod(lastLoaded: (String) -> Long, markLoaded: (String, Long) -> Unit): List<String> =
+        db.playlists().all().filter { it.enabled }.mapNotNull { p ->
+            if (!com.titi.core.data.VodRefresh.isDue(lastLoaded(p.id), clock())) return@mapNotNull "${p.name} : films et séries à jour"
+            loadVodOf(p, markLoaded)
+        }
+
+    private suspend fun loadVodOf(p: com.titi.core.data.PlaylistEntity, markLoaded: (String, Long) -> Unit): String? {
         val secret = JSONObject(String(box.open(p.sealedSecret)))
         val xtream = when (p.kind) {
             "XTREAM" -> secret.optString("url").trimEnd('/') to Credentials(secret.optString("username"), secret.optString("password"))
             "M3U" -> xtreamOf(secret.optString("url"))
             else -> null
-        } ?: return@mapNotNull null
+        } ?: return null
         val r = Importer(db).importXtreamVod(p.id, XtreamClient(xtream.first, xtream.second, http))
-        "${p.name} : ${r.channels} films et séries${r.error?.let { ", erreur" } ?: ""}"
+        if (r.error == null) markLoaded(p.id, clock())
+        return "${p.name} : ${r.channels} films et séries${r.error?.let { ", erreur" } ?: ""}"
     }
 
     private suspend fun importXtream(playlistId: String, baseUrl: String, credentials: Credentials, progress: suspend (Int) -> Unit) =

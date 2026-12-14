@@ -45,7 +45,7 @@ fun <T> ReorderPanel(title: String, items: List<T>, labelOf: (T) -> String, onSa
     var focused by remember { mutableIntStateOf(0) }
     val state = rememberLazyListState()
     val focusers = remember(items.size) { List(items.size + 1) { FocusRequester() } }
-    LaunchedEffect(Unit) { focusers.firstOrNull()?.requestFocus() }
+    LaunchedEffect(Unit) { focusers.firstOrNull()?.let { com.titi.tv.ui.common.requestFocusSoon(it) } }
     Column(modifier.fillMaxHeight().width(420.dp).background(TitiColors.Surface).padding(vertical = 28.dp, horizontal = 14.dp)) {
         Text(title, color = TitiColors.Text, fontSize = 20.sp, modifier = Modifier.padding(start = 14.dp))
         Text("OK : prendre / poser  ·  Haut et Bas : déplacer", color = TitiColors.TextMuted, fontSize = 13.sp, modifier = Modifier.padding(start = 14.dp, top = 4.dp, bottom = 14.dp))

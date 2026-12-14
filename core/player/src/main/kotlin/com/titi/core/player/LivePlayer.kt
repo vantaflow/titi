@@ -70,6 +70,8 @@ class LivePlayer(
     private val retry = RetryPolicy()
     private var currentUrl: String? = null
     private var retryJob: Job? = null
+    /** Moment de la dernière demande de lecture (horloge depuis le démarrage), 0 une fois l'image arrivée. */
+    private var playAskedAt = 0L
 
     init {
         exo.addListener(object : Player.Listener {
@@ -81,10 +83,17 @@ class LivePlayer(
             }
 
             override fun onPlayerError(error: PlaybackException) = onFailure(error.errorCodeName)
+
+            // Mesure du zapping : temps entre la demande de lecture et la première image affichée (adb logcat -s TITI).
+            override fun onRenderedFirstFrame() {
+                if (playAskedAt > 0) android.util.Log.i("TITI", "zapping : première image en ${android.os.SystemClock.elapsedRealtime() - playAskedAt} ms")
+                playAskedAt = 0
+            }
         })
     }
 
     fun play(url: String) {
+        playAskedAt = android.os.SystemClock.elapsedRealtime()
         retryJob?.cancel()
         retry.reset()
         currentUrl = url

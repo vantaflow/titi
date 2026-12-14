@@ -136,7 +136,7 @@ fun MultiviewScreen(
     }
 
     val focus = remember { FocusRequester() }
-    LaunchedEffect(choice) { if (choice == null) focus.requestFocus() }
+    LaunchedEffect(choice) { if (choice == null) com.titi.tv.ui.common.requestFocusSoon(focus) }
     val (cols, rows) = Multiview.grid(tiles.size)
     Box(
         Modifier.fillMaxSize().background(Color.Black).focusRequester(focus).focusable().onKeyEvent { e ->

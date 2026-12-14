@@ -120,7 +120,7 @@ fun PlayerScreen(
         }
     }
     val panelOpen = listOpen || guideOpen || tilesOpen || optionsOpen || choice != null
-    LaunchedEffect(panelOpen) { if (!panelOpen) focus.requestFocus() }
+    LaunchedEffect(panelOpen) { if (!panelOpen) com.titi.tv.ui.common.requestFocusSoon(focus) }
 
     Box(
         Modifier.fillMaxSize().background(Color.Black).focusRequester(focus).focusable().onKeyEvent { e ->
@@ -221,7 +221,7 @@ fun PlayerScreen(
             OptionsPanel(
                 channel = current, program = nowOnAir, exo = player.exo, actions = actions, replaying = replaying,
                 open = { choice = it }, close = { optionsOpen = false },
-                modifier = Modifier.align(Alignment.CenterEnd),
+                modifier = Modifier.align(Alignment.CenterEnd), covered = choice != null,
             )
         }
         choice?.let { c -> com.titi.tv.ui.common.ChoicePanel(c, Modifier.align(Alignment.CenterEnd)) }
@@ -367,7 +367,7 @@ private fun TilesRow(
     onRestart: (() -> Unit)?,
 ) {
     val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { first.requestFocus() }
+    LaunchedEffect(Unit) { com.titi.tv.ui.common.requestFocusSoon(first) }
     Row(Modifier.padding(top = 16.dp).testTag("tiles"), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Tile("Guide TV", Modifier.focusRequester(first), onGuide)
         Tile("Historique", Modifier, onHistory)
@@ -459,7 +459,7 @@ private fun GroupColumn(groups: List<String>, selected: String, onPick: (String)
     val start = groups.indexOf(selected).coerceAtLeast(0)
     val state = rememberLazyListState(initialFirstVisibleItemIndex = (start - 4).coerceAtLeast(0))
     val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { first.requestFocus() }
+    LaunchedEffect(Unit) { com.titi.tv.ui.common.requestFocusSoon(first) }
     LazyColumn(state = state, modifier = Modifier.fillMaxHeight().width(260.dp).padding(vertical = 18.dp).testTag("groups"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         itemsIndexed(groups) { i, g ->
             ListItem(
@@ -485,7 +485,7 @@ private fun ChannelColumn(
     val startIndex = channels.indexOfFirst { it.rowId.toString() == currentId }.coerceAtLeast(0)
     val state = rememberLazyListState(initialFirstVisibleItemIndex = (startIndex - 4).coerceAtLeast(0))
     val first = remember { FocusRequester() }
-    LaunchedEffect(focusFirst, channels) { if (focusFirst && channels.isNotEmpty()) first.requestFocus() }
+    LaunchedEffect(focusFirst, channels) { if (focusFirst && channels.isNotEmpty()) com.titi.tv.ui.common.requestFocusSoon(first) }
     Column(Modifier.fillMaxHeight().width(380.dp).padding(top = 18.dp)) {
         Text(title, color = TitiColors.Accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp))

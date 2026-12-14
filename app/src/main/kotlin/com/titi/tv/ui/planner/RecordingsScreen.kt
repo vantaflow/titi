@@ -74,7 +74,7 @@ fun RecordingsScreen(a: RecordingsActions, onBack: () -> Unit) {
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(10_000); version++ } }
     BackHandler { if (choice != null) choice = null else onBack() }
     val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { first.requestFocus() }
+    LaunchedEffect(Unit) { com.titi.tv.ui.common.requestFocusSoon(first) }
 
     Box(Modifier.fillMaxSize().background(TitiColors.Background)) {
         Column(Modifier.fillMaxSize().padding(horizontal = 40.dp, vertical = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {

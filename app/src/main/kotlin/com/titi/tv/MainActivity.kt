@@ -51,6 +51,8 @@ class MainActivity : ComponentActivity() {
     companion object {
         /** Étiquette des messages de diagnostic (adb logcat -s TITI). Jamais d'adresse ni d'identifiant dedans. */
         private const val TAG = "TITI"
+        /** Dates du dernier chargement des films et séries, par liste. */
+        private const val VOD_PREFS = "titi-vod"
         /** Chaîne à regarder dès l'ouverture (« liste|nom »), envoyée par la fenêtre de rappel. */
         const val EXTRA_WATCH = "watch"
     }
@@ -765,6 +767,7 @@ class MainActivity : ComponentActivity() {
         val device = graph.deviceStore.load() ?: return@withContext "Télé inconnue du site."
         runCatching { graph.listsLoader().loadAll(device) }.fold(
             onSuccess = { results ->
+                forgetVodDates()
                 playerScreen(graph)?.let { fresh -> withContext(Dispatchers.Main) { screen = fresh } }
                 results.joinToString("  ·  ") { (name, r) -> if (r.error == null) "$name : ${r.channels} chaînes" else "$name : échec" }
             },
@@ -779,8 +782,18 @@ class MainActivity : ComponentActivity() {
     private suspend fun backgroundLoads(graph: AppGraph, refresh: Boolean) {
         if (refresh) refreshIfChanged(graph)
         runCatching { graph.epgLoader().loadAll() }.onSuccess { it.forEach { line -> Log.i(TAG, "guide — $line") } }
-        runCatching { graph.listsLoader().loadVod() }.onSuccess { it.forEach { line -> Log.i(TAG, "VOD — $line") } }
+        // Date du dernier chargement des films par liste (oubliée quand les listes changent : voir forgetVodDates).
+        val vodPrefs = getSharedPreferences(VOD_PREFS, MODE_PRIVATE)
+        runCatching {
+            graph.listsLoader().loadVod(
+                lastLoaded = { id -> vodPrefs.getLong(id, 0) },
+                markLoaded = { id, at -> vodPrefs.edit().putLong(id, at).apply() },
+            )
+        }.onSuccess { it.forEach { line -> Log.i(TAG, "VOD — $line") } }
     }
+
+    /** Les listes ont changé : leurs films seront relus au prochain chargement en arrière-plan. */
+    private fun forgetVodDates() = getSharedPreferences(VOD_PREFS, MODE_PRIVATE).edit().clear().apply()
 
     /**
      * Au démarrage, si les listes ont changé sur le site depuis le dernier chargement (numéro de version différent),
@@ -797,6 +810,7 @@ class MainActivity : ComponentActivity() {
             .onSuccess { results ->
                 results.forEach { (name, r) -> Log.i(TAG, "réimport « $name » : ${r.channels} chaînes${r.error?.let { e -> ", erreur : ${Redact.urls(e)}" } ?: ""}") }
                 prefs.edit().putInt("version", remote).apply()
+                forgetVodDates()
                 playerScreen(graph)?.let { fresh -> withContext(Dispatchers.Main) { screen = fresh } }
             }
             .onFailure { Log.w(TAG, "réimport impossible : ${Redact.urls(it.message ?: it.javaClass.simpleName)}") }

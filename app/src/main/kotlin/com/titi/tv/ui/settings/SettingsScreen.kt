@@ -109,7 +109,7 @@ fun SettingsScreen(
     var start by remember { mutableStateOf(startScreen) }
     val scope = rememberCoroutineScope()
     val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { first.requestFocus() }
+    LaunchedEffect(Unit) { com.titi.tv.ui.common.requestFocusSoon(first) }
     // Retour ferme d'abord le panneau de choix, puis les réglages.
     BackHandler {
         when {

@@ -87,6 +87,8 @@ internal fun OptionsPanel(
     open: (Choice?) -> Unit,
     close: () -> Unit,
     modifier: Modifier,
+    /** Vrai pendant qu'un choix (pistes, format…) est ouvert par-dessus : le focus revient ici quand il se ferme. */
+    covered: Boolean = false,
 ) {
     val allEntries = buildList<Pair<String, () -> Unit>> {
         add("Pistes audio" to {
@@ -146,7 +148,7 @@ internal fun OptionsPanel(
         .filter { panelKeyOf(it.first) !in actions.panelHidden }
         .sortedBy { e -> actions.panelOrder.indexOf(panelKeyOf(e.first)).let { if (it < 0) Int.MAX_VALUE else it } }
     val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { first.requestFocus() }
+    LaunchedEffect(covered) { if (!covered) com.titi.tv.ui.common.requestFocusSoon(first) }
     Column(modifier.fillMaxHeight().width(360.dp).background(TitiColors.Surface).padding(vertical = 28.dp, horizontal = 14.dp)) {
         Text("Options", color = TitiColors.Text, fontSize = 20.sp, modifier = Modifier.padding(start = 14.dp, bottom = 18.dp))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {

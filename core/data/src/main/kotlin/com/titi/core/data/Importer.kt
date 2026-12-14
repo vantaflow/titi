@@ -108,6 +108,8 @@ class Importer(private val db: TitiDatabase) {
         for (chunk in (movies + series).chunked(BATCH_SIZE)) {
             db.withTransaction { db.vod().insertAll(chunk) }
             count += chunk.size
+            // Petite pause : le lecteur peut lire la base entre deux lots (zapping et guide restent fluides).
+            kotlinx.coroutines.delay(VodRefresh.PAUSE_BETWEEN_BATCHES_MS)
         }
         return count
     }
