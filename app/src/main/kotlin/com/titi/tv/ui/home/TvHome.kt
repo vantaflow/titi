@@ -1,5 +1,8 @@
 package com.titi.tv.ui.home
 
+import com.titi.tv.ui.common.byRowId
+import com.titi.tv.ui.common.indexOfRowId
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
@@ -93,7 +96,7 @@ fun TvHome(
     planner: GuidePlanner? = null,
     onRecordings: () -> Unit = {},
 ) {
-    val current = channels.firstOrNull { it.rowId.toString() == currentId }
+    val current = channels.byRowId(currentId)
     // Les chaînes masquées se montrent seulement en mode « Gérer la visibilité ».
     var hiddenShown by remember { mutableStateOf(false) }
     val groups = remember(catalog, hiddenShown) { catalog.groups(includeHidden = hiddenShown) }
@@ -269,7 +272,7 @@ private fun GuideGrid(
         factory = { ctx -> EpgGridView(ctx) },
         update = { view ->
             view.accentColor = android.graphics.Color.argb((accent.alpha * 255).toInt(), (accent.red * 255).toInt(), (accent.green * 255).toInt(), (accent.blue * 255).toInt())
-            view.playingRow = channels.indexOfFirst { it.rowId.toString() == currentId }
+            view.playingRow = channels.indexOfRowId(currentId)
             if (view.tag !== channels) {
                 view.tag = channels
                 view.rows = channels.map { EpgRow(if (TitiColors.showNumbers) "${it.number ?: it.position + 1}" else "", nameOf(it)) }
@@ -281,7 +284,7 @@ private fun GuideGrid(
                 view.onBack = onBack
                 view.onExitLeft = onExitLeft
                 view.onFocusMoved = { row, cell -> onFocusMoved(channels.getOrNull(row), cell) }
-                view.focusOn(channels.indexOfFirst { it.rowId.toString() == currentId }.coerceAtLeast(0))
+                view.focusOn(channels.indexOfRowId(currentId).coerceAtLeast(0))
             }
         },
     )

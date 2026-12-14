@@ -1,5 +1,8 @@
 package com.titi.tv.ui.player
 
+import com.titi.tv.ui.common.byRowId
+import com.titi.tv.ui.common.indexOfRowId
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
@@ -83,7 +86,7 @@ fun PlayerScreen(
     val currentId by zapper.current.collectAsState()
     val typed by zapper.typedNumber.collectAsState()
     val status = player?.status?.collectAsState()?.value
-    val current = channels.firstOrNull { it.rowId.toString() == currentId }
+    val current = channels.byRowId(currentId)
     var listOpen by remember { mutableStateOf(false) }
     var guideOpen by remember { mutableStateOf(false) }
     var nowOnAir by remember { mutableStateOf<com.titi.feature.epg.EpgCell?>(null) }
@@ -208,7 +211,7 @@ fun PlayerScreen(
         if (guideOpen && programsOf != null) {
             Guide(
                 channels = channels,
-                currentRow = channels.indexOfFirst { it.rowId.toString() == currentId }.coerceAtLeast(0),
+                currentRow = channels.indexOfRowId(currentId).coerceAtLeast(0),
                 programsOf = programsOf,
                 onPick = { row, cell ->
                     channels.getOrNull(row)?.let { c -> pickFromGuide(c, cell, actions) { zapper.select(c.rowId.toString()) } }
@@ -433,7 +436,7 @@ private const val ALL_GROUPS = ""
 @Composable
 private fun ChannelList(channels: List<ChannelEntity>, currentId: String?, onPick: (ChannelEntity) -> Unit, onClose: () -> Unit) {
     val groups = remember(channels) { listOf(ALL_GROUPS) + channels.map { it.groupName }.distinct() }
-    val currentGroup = channels.firstOrNull { it.rowId.toString() == currentId }?.groupName ?: ALL_GROUPS
+    val currentGroup = channels.byRowId(currentId)?.groupName ?: ALL_GROUPS
     var group by remember { mutableStateOf(currentGroup) }
     var groupsOpen by remember { mutableStateOf(false) }
     val shown = remember(channels, group) { if (group == ALL_GROUPS) channels else channels.filter { it.groupName == group } }
@@ -482,7 +485,8 @@ private fun ChannelColumn(
     onPick: (ChannelEntity) -> Unit,
     onOpenGroups: () -> Unit,
 ) {
-    val startIndex = channels.indexOfFirst { it.rowId.toString() == currentId }.coerceAtLeast(0)
+    val startIndex = channels.indexOfRowId(currentId).coerceAtLeast(0)
+    val currentRowId = currentId?.toLongOrNull()
     val state = rememberLazyListState(initialFirstVisibleItemIndex = (startIndex - 4).coerceAtLeast(0))
     val first = remember { FocusRequester() }
     LaunchedEffect(focusFirst, channels) { if (focusFirst && channels.isNotEmpty()) com.titi.tv.ui.common.requestFocusSoon(first) }
@@ -497,7 +501,7 @@ private fun ChannelColumn(
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             itemsIndexed(channels, key = { _, c -> c.rowId }) { i, c ->
-                ChannelRow(c, isCurrent = c.rowId.toString() == currentId, modifier = if (i == startIndex) Modifier.focusRequester(first) else Modifier, onClick = { onPick(c) })
+                ChannelRow(c, isCurrent = c.rowId == currentRowId, modifier = if (i == startIndex) Modifier.focusRequester(first) else Modifier, onClick = { onPick(c) })
             }
         }
     }

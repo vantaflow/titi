@@ -1,5 +1,7 @@
 package com.titi.tv
 
+import com.titi.tv.ui.common.byRowId
+
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
@@ -247,7 +249,7 @@ class MainActivity : ComponentActivity() {
         // La chaîne en cours joue dans tous les modes TV (plein écran comme aperçu de l'écran principal),
         // en direct ou en replay selon la demande.
         LaunchedEffect(currentId, replayRequest, lp, unlockTick, resumeTick) {
-            val c = s.channels.firstOrNull { it.rowId.toString() == currentId } ?: return@LaunchedEffect
+            val c = s.channels.byRowId(currentId) ?: return@LaunchedEffect
             // Chaîne bloquée (contrôle parental) : rien ne joue tant que le PIN n'est pas donné.
             if (parental.needsPin(c)) {
                 lp.stop()
@@ -289,7 +291,7 @@ class MainActivity : ComponentActivity() {
         var aspectVersion by remember { mutableStateOf(0) }
         var favoriteIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
         LaunchedEffect(s) { favoriteIds = withContext(Dispatchers.IO) { com.titi.core.data.Library(graph.db).favorites().map { it.rowId }.toSet() } }
-        val currentChannel = s.channels.firstOrNull { it.rowId.toString() == currentId }
+        val currentChannel = s.channels.byRowId(currentId)
         // Télécommande (Réglages › Télécommande) : affectation des touches, ordre et boutons cachés du panneau.
         val remotePrefs = remember { getSharedPreferences("titi-remote", MODE_PRIVATE) }
         var remoteMap by remember { mutableStateOf(com.titi.core.player.RemoteMap.decode(remotePrefs.getString("keys", null))) }
@@ -459,7 +461,7 @@ class MainActivity : ComponentActivity() {
                     ?.let { com.titi.feature.epg.EpgCell(it.start, it.stop, it.title, it.description.orEmpty()) }
             }
         }
-        LaunchedEffect(currentId) { nowOnAir = s.channels.firstOrNull { it.rowId.toString() == currentId }?.let { programNow(it) } }
+        LaunchedEffect(currentId) { nowOnAir = s.channels.byRowId(currentId)?.let { programNow(it) } }
 
         // Suivi du visionnage : à chaque changement de chaîne, le temps passé sur la précédente est noté
         // (chaînes récentes, historique, tri par temps de visionnage).
@@ -474,13 +476,14 @@ class MainActivity : ComponentActivity() {
             }
         }
         var recents by remember { mutableStateOf<List<ChannelEntity>>(emptyList()) }
+        // Chaînes par (liste, nom), construit une fois par liste chargée et non à chaque zapping.
+        val byKey = remember(s.channels) { s.channels.associateBy { it.playlistId to it.name } }
         val watching = remember { mutableStateOf<Pair<ChannelEntity, Long>?>(null) }
         LaunchedEffect(currentId) {
             val now = System.currentTimeMillis()
             watching.value?.let { (previous, since) -> withContext(Dispatchers.IO) { tracker.onWatched(previous, now - since, now) } }
-            watching.value = s.channels.firstOrNull { it.rowId.toString() == currentId }?.let { it to now }
+            watching.value = s.channels.byRowId(currentId)?.let { it to now }
             recents = withContext(Dispatchers.IO) {
-                val byKey = s.channels.associateBy { it.playlistId to it.name }
                 graph.db.history().recents().mapNotNull { byKey[it.playlistId to it.channelName] }
             }
         }
@@ -496,7 +499,7 @@ class MainActivity : ComponentActivity() {
             // En revenant d'un film vers la TV, la chaîne en cours est relancée.
             if (relaunchLive && (mode == Mode.HOME || mode == Mode.FULLSCREEN)) {
                 relaunchLive = false
-                s.channels.firstOrNull { it.rowId.toString() == currentId }?.let { c ->
+                s.channels.byRowId(currentId)?.let { c ->
                     val p = s.playlists.getValue(c.playlistId)
                     try { lp.play(urls.playable(c, p, graph.http)) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { toast("Le portail n'a pas donné de lien pour cette chaîne") }
                 }
